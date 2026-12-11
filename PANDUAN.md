@@ -2,10 +2,12 @@
 
 ## A. Untuk pembeli (dikirim lewat Lynk)
 1. Buka link **Buat salinan Google Sheet** dari pembelian, tekan "Buat salinan".
-2. Di Sheet salinan: tunggu menu **Klinik** muncul (±10 detik), pilih **1. Setup awal**, izinkan akses, lalu buat password admin.
-3. Menu **Klinik > 2. Cara deploy Web App**, ikuti langkahnya (Execute as: Me, Who has access: Anyone), salin URL berakhiran `/exec`.
-4. Buka aplikasi (APK atau link aplikasi), tempel URL di layar **Hubungkan database**, lalu login dengan username `admin`.
+2. Di Sheet salinan: **Ekstensi > Apps Script > Terapkan > Deployment baru** > ikon roda gigi > **Aplikasi web**. Jalankan sebagai: **Saya**. Yang memiliki akses: **Siapa saja**. Tekan Terapkan, izinkan akses, lalu salin URL yang berakhiran `/exec`.
+3. Buka aplikasi (APK atau link aplikasi), tempel URL di layar **Hubungkan database**.
+4. Aplikasi mendeteksi database baru → buat password admin → database disiapkan otomatis → login dengan username `admin`.
 5. Menu ⋮ > **Pengaturan Klinik**: isi nama, logo, warna, WhatsApp, alamat titik berangkat.
+
+(Alternatif lewat laptop: menu **Klinik > 1. Setup awal** di Google Sheet.)
 
 ## B. Untuk penjual
 - Repo Manajemen-visit = satu aplikasi untuk semua pembeli. Di `config.js`, `apiUrl` dibiarkan kosong.

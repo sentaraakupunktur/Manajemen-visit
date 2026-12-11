@@ -190,7 +190,7 @@
         var r = await api('login', { username: u, password: p });
         state.token = r.token; state.user = r.user; state.page = 'dashboard'; state.patients = null;
         saveSession(); render();
-      } catch (e) { busy(b, false); showErr('lerr', e.message); }
+      } catch (e) { busy(b, false); if (/Users" belum ada|Jalankan setup/.test(e.message)) return renderSetup(); showErr('lerr', e.message); }
     };
   }
 
@@ -1615,7 +1615,7 @@
     var guide = CFG.panduanUrl ? '<a class="link-green" href="' + esc(CFG.panduanUrl) + '" target="_blank" rel="noopener" style="text-decoration:none">' + ic('help') + ' Lihat panduan pemasangan</a>' : '';
     $('#app').innerHTML = '<div class="login-wrap"><div class="login-card cn-card"><img class="logo" src="' + esc(LOGO) + '" alt="Logo"><h1>Hubungkan database</h1>' +
       '<p class="sub">Sekali saja. Data klinik Anda disimpan di Google Sheet milik Anda sendiri.</p>' +
-      '<ol class="cn-steps"><li>Buka link salinan Google Sheet dari pembelian, lalu buat salinannya</li><li>Di Sheet: menu <b>Klinik &gt; Setup awal</b>, lalu Deploy sebagai Web App</li><li>Salin URL Web App (berakhiran <b>/exec</b>) dan tempel di bawah</li></ol>' +
+      '<ol class="cn-steps"><li>Buka link salinan Google Sheet dari pembelian, lalu buat salinannya</li><li>Di Sheet: <b>Ekstensi &gt; Apps Script &gt; Terapkan &gt; Deployment baru</b> sebagai Aplikasi web (akses: Siapa saja)</li><li>Salin URL Web App (berakhiran <b>/exec</b>) dan tempel di bawah</li></ol>' +
       '<form id="cnf" novalidate><label class="lb" for="cnU">URL Web App</label><div class="field">' + ic('file') + '<input id="cnU" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(store.get('mv_api') || '') + '"></div>' +
       '<div class="err ' + (msg ? '' : 'hidden') + '" id="cnErr">' + esc(msg || '') + '</div>' +
       '<button class="btn btn-grad btn-block" id="cnOk" type="submit">Hubungkan ' + ic('arrow') + '</button></form>' + (guide ? '<div class="login-sep"></div>' + guide : '') + '</div></div>';
@@ -1631,11 +1631,31 @@
         if (!s || typeof s !== 'object' || !('nama' in s)) throw new Error('Database belum lengkap. Pastikan semua file Apps Script (termasuk Tahap6) sudah terpasang, lalu deploy versi baru.');
         if (old !== u) { state.token = ''; state.user = null; store.del('mv_token'); store.del('mv_user'); dropCache(); }
         store.set('mv_api', u); jst.set('mv_brand', s); applyBrand(s);
-        toast('Tersambung ke ' + (s.nama || 'database') + '.'); render();
+        var st = null; try { st = await api('setup.status'); } catch (x) {}
+        toast('Tersambung ke ' + (s.nama || 'database') + '.');
+        if (st && st.siap === false) renderSetup(); else render();
       } catch (er) {
         API = old; busy(b, false);
         showErr('cnErr', /Respons server tidak valid|Tidak dapat terhubung/.test(er.message) ? 'Tidak bisa tersambung. Pastikan saat deploy dipilih "Execute as: Me" dan "Who has access: Anyone", lalu salin URL /exec yang benar.' : er.message);
       }
+    };
+  }
+  function renderSetup() {
+    $('#app').innerHTML = '<div class="login-wrap"><div class="login-card cn-card"><img class="logo" src="' + esc(LOGO) + '" alt="Logo"><h1>Buat akun admin</h1>' +
+      '<p class="sub">Database baru terdeteksi. Buat password admin untuk menyiapkan semua sheet secara otomatis.</p>' +
+      '<form id="suf" novalidate><label class="lb">Username</label><div class="field">' + ic('user') + '<input value="admin" disabled></div>' +
+      '<label class="lb" for="suP">Password admin (minimal 6 karakter)</label><div class="field">' + ic('lock') + '<input id="suP" type="password" autocomplete="new-password"></div>' +
+      '<label class="lb" for="suP2">Ulangi password</label><div class="field">' + ic('lock') + '<input id="suP2" type="password" autocomplete="new-password"></div>' +
+      '<div class="err hidden" id="suErr"></div><button class="btn btn-grad btn-block" id="suOk" type="submit">Siapkan database ' + ic('arrow') + '</button></form>' +
+      '<div class="login-sep"></div><button class="link-green" id="suBack" type="button" style="color:var(--muted)">' + ic('file') + ' Ganti database</button></div></div>';
+    $('#suBack').onclick = changeDb;
+    $('#suf').onsubmit = async function (e) {
+      e.preventDefault(); var p1 = $('#suP').value, p2 = $('#suP2').value, b = $('#suOk');
+      if (p1.length < 6) return showErr('suErr', 'Password minimal 6 karakter.');
+      if (p1 !== p2) return showErr('suErr', 'Kedua password tidak sama.');
+      busy(b, true, 'Menyiapkan database… (±30 detik)');
+      try { await api('setup.init', { password: p1 }); state.loginMsg = ''; toast('Database siap. Silakan login dengan username admin.'); renderLogin(); var u = $('#lu'); if (u) u.value = 'admin'; }
+      catch (er) { busy(b, false); showErr('suErr', er.message); }
     };
   }
   function changeDb() {
