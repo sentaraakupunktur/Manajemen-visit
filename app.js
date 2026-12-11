@@ -503,7 +503,7 @@
       '<dt>WhatsApp</dt><dd>' + (wl ? '<a class="wa" style="color:var(--green-d)" target="_blank" rel="noopener" href="' + wl + '">' + esc(p.wa) + '</a>' : '-') + '</dd>' +
       '<dt>Alamat</dt><dd>' + esc(p.alamat || '-') + '</dd><dt>Pekerjaan</dt><dd>' + esc(p.pekerjaan || '-') + '</dd>' +
       '<dt>Status</dt><dd>' + (p.aktif ? 'Aktif' : 'Tidak aktif') + '</dd></dl>' +
-      (p.alamat ? '<div class="bc-tools" style="margin:2px 0 12px"><a class="btn btn-soft btn-sm" target="_blank" rel="noopener" href="' + esc(mapsLink(p.alamat)) + '">' + ic('pin') + ' Buka di Maps</a><button class="btn btn-gray btn-sm" id="pJarak">Hitung jarak & transport</button></div>' : '') +
+      (p.alamat ? '<div class="bc-tools" style="margin:2px 0 12px"><a class="btn btn-soft btn-sm" target="_blank" rel="noopener" href="' + esc(mapsLink(p.alamat)) + '">' + ic('pin') + ' Rute & estimasi di Maps</a><button class="btn btn-gray btn-sm" id="pJarak">Hitung jarak & transport</button></div>' : '') +
       '<div class="tabs"><button class="on" data-t="rm">Riwayat Rekam Medis</button><button data-t="prog">Progres Nyeri</button><button data-t="pay">Riwayat Pembayaran</button></div>' +
       '<div id="tabBody" style="padding:6px 0"></div>' +
       '<div class="m-actions"><button class="btn btn-gray" data-close>Tutup</button><button class="btn btn-soft" id="dEdit">' + ic('pencil') + ' Edit</button></div>', { wide: true });
@@ -1031,7 +1031,7 @@
   /* ================= PAKET A: rute, jarak, stok alat, komisi terapis ================= */
   state.stok = null; state.terapis = null; state.komisi = null; state.km = nowLocal().slice(0, 7);
   async function ensureSoft(key, action) { try { return await ensure(key, action); } catch (e) { state[key] = state[key] || []; return state[key]; } }
-  function mapsLink(alamat) { return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(alamat); }
+  function mapsLink(alamat) { return 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(alamat); }
   function routeLink(list) {
     var a = list.slice(0, 10), dest = a.pop();
     return 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + encodeURIComponent(dest) + (a.length ? '&waypoints=' + encodeURIComponent(a.join('|')) : '');
@@ -1248,7 +1248,7 @@
       fT('tagline', 'Tulisan kecil di invoice', s.tagline || CFG.tagline, 'Homecare Akupunktur & Bekam') +
       grid('f-2', [fT('wa', 'WhatsApp klinik (untuk pasien booking)', s.wa || '', '0812…'), '<div class="f-row"><label>Zona waktu</label><select name="zona">' + ['WIB', 'WITA', 'WIT'].map(function (z) { return '<option' + ((s.zona || TZL) === z ? ' selected' : '') + '>' + z + '</option>'; }).join('') + '</select></div>']) +
       fA('alamat', 'Alamat titik berangkat terapis (untuk hitung jarak)', s.alamat || '') +
-      '<div class="f-row"><label>Logo</label><div class="lg-row"><img id="psLogo" src="' + esc(LOGO) + '" alt="Logo"><label class="btn btn-soft btn-sm">Ganti logo<input type="file" accept="image/*" id="psFile" hidden></label></div></div>' +
+      '<div class="f-row"><label>Logo</label><div class="lg-row"><img id="psLogo" src="' + esc(LOGO) + '" alt="Logo"><label class="btn btn-soft btn-sm" for="psFile">Ganti logo</label><input type="file" accept="image/*" id="psFile" class="hidden"></div></div>' +
       grid('f-2', ['<div class="f-row"><label>Warna utama</label><input type="color" name="warna1" class="clr" value="' + (s.warna1 || c[0]) + '"></div>', '<div class="f-row"><label>Warna kedua</label><input type="color" name="warna2" class="clr" value="' + (s.warna2 || c[1]) + '"></div>']) +
       '<div class="chips" style="margin:4px 0 12px"><label><input type="checkbox" name="bookingAktif"' + (s.bookingAktif !== false ? ' checked' : '') + '><span>Booking online dibuka</span></label></div>' +
       '<div class="card bk-link"><b>Link booking untuk pasien</b><span id="bkUrl">' + esc(bookingUrl()) + '</span><button type="button" class="btn btn-sm btn-soft" id="bkCopy">Salin link</button></div>' +
@@ -1260,12 +1260,14 @@
     $('#bkCopy', w).onclick = async function () { toast((await copyText(bookingUrl())) ? 'Link booking disalin.' : 'Gagal menyalin.', false); };
     $('#psFile', w).onchange = function () {
       var file = this.files[0]; if (!file) return;
-      var fr = new FileReader(); fr.onload = function () { var im = new Image(); im.onload = function () {
-        var k = Math.min(1, 512 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
-        cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); newLogo = cv.toDataURL('image/png');
-        if (newLogo.length > 380000) newLogo = cv.toDataURL('image/webp', 0.9);
-        $('#psLogo', w).src = newLogo; prev();
-      }; im.src = fr.result; }; fr.readAsDataURL(file);
+      var fr = new FileReader(); fr.onerror = function () { toast('Gagal membaca gambar.', true); };
+      fr.onload = function () { var im = new Image(); im.onerror = function () { toast('Format gambar tidak didukung. Pilih file JPG atau PNG.', true); };
+        im.onload = function () {
+          var k = Math.min(1, 400 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+          var g = cv.getContext('2d'); g.drawImage(im, 0, 0, cv.width, cv.height); newLogo = cv.toDataURL('image/png');
+          if (newLogo.length > 500000) { var c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height; var g2 = c2.getContext('2d'); g2.fillStyle = '#fff'; g2.fillRect(0, 0, c2.width, c2.height); g2.drawImage(cv, 0, 0); newLogo = c2.toDataURL('image/jpeg', 0.88); }
+          $('#psLogo', w).src = newLogo; prev(); toast('Logo dipilih. Tekan Simpan untuk menerapkan.');
+        }; im.src = fr.result; }; fr.readAsDataURL(file);
     };
     w.addEventListener('click', function (e) { if (e.target.closest('[data-close]')) applyBrand(jst.get('mv_brand')); });
     f.onsubmit = async function (e) {
@@ -1273,7 +1275,7 @@
       var o = { nama: f.nama.value, baris1: f.baris1.value, baris2: f.baris2.value, tagline: f.tagline.value, wa: f.wa.value, zona: f.zona.value, alamat: f.alamat.value, warna1: f.warna1.value, warna2: f.warna2.value, bookingAktif: f.bookingAktif.checked };
       if (newLogo) o.logo = newLogo;
       busy($('#psOk', w), true, 'Menyimpan…');
-      try { var r = await api('settings.save', o); jst.set('mv_brand', r); applyBrand(r); closeModal(); toast('Pengaturan tersimpan.'); renderShell(); }
+      try { var r = await api('settings.save', o); if (o.logo && !r.logo) r.logo = o.logo; jst.set('mv_brand', r); applyBrand(r); closeModal(); toast('Pengaturan tersimpan.'); renderShell(); }
       catch (er) { busy($('#psOk', w), false); showErr('psErr', er.message); }
     };
     $('#demoAdd', w).onclick = function () { demoSeed(this); };
@@ -1498,7 +1500,7 @@
     var o = { tipe: 'treat', judul: 'Treatment Session', caption: (r && r.kasus ? 'Akupunktur ' + String(r.kasus).replace(/\s*\(.*\)/, '') : 'Akupunktur'), sub: r ? fmtHari(r.tanggal) : '', img: null };
     var w = openModal('Twibbon Story', '<div class="seg" id="twT" style="margin-bottom:12px"><label><input type="radio" name="twt" value="treat" checked><span>Treatment</span></label><label><input type="radio" name="twt" value="testi"><span>Testimoni</span></label></div>' +
       '<canvas id="twC" class="tw-c"></canvas>' +
-      '<label class="btn btn-soft btn-block" style="margin:12px 0">' + ic('cam') + ' <span id="twFl">Pilih foto</span><input type="file" accept="image/*" id="twF" hidden></label>' +
+      '<label class="btn btn-soft btn-block" style="margin:12px 0" for="twF">' + ic('cam') + ' <span id="twFl">Pilih foto</span></label><input type="file" accept="image/*" id="twF" class="hidden">' +
       fT('judul', 'Label atas', o.judul) + fT('caption', 'Judul bawah', o.caption) + fT('sub', 'Keterangan kecil', o.sub) +
       '<div class="m-actions"><button class="btn btn-gray" data-close>Tutup</button><button class="btn btn-grad" id="twDl">Simpan / Bagikan</button></div>');
     var cv = $('#twC', w), redraw = function () { drawTwibbon(cv, o); };
@@ -1519,6 +1521,88 @@
       }, 'image/png');
     };
     redraw();
+  }
+
+  /* ================= REVISI 1 ================= */
+  /* ---- pilihan pasien/kasus: daftar saran buatan sendiri (datalist tidak jalan di sebagian HP/tablet) ---- */
+  (function () {
+    var dd = null, cur = null;
+    var hide = function () { if (dd) { dd.remove(); dd = null; } cur = null; };
+    var show = function (inp) {
+      var id = inp.dataset.dl, dl = id && document.getElementById(id); if (!dl) return hide();
+      var q = inp.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      var opts = Array.prototype.map.call(dl.options, function (o) { return o.value; }).filter(function (v) { var l = v.toLowerCase(); return q.every(function (t) { return l.indexOf(t) > -1; }); });
+      if (opts.length === 1 && opts[0] === inp.value) opts = [];
+      if (!opts.length) { if (dd) dd.remove(); dd = null; return; }
+      if (!dd) { dd = document.createElement('div'); dd.className = 'dd'; }
+      dd.innerHTML = opts.slice(0, 40).map(function (v) { return '<button type="button" data-v="' + esc(v) + '">' + esc(v) + '</button>'; }).join('');
+      if (dd.parentNode !== inp.parentNode || dd.previousSibling !== inp) inp.insertAdjacentElement('afterend', dd);
+      cur = inp;
+    };
+    var prep = function (inp) { if (inp.getAttribute('list')) { inp.dataset.dl = inp.getAttribute('list'); inp.removeAttribute('list'); } };
+    document.addEventListener('focusin', function (e) { var t = e.target; if (t.matches && t.matches('input[list],input[data-dl]')) { prep(t); show(t); } });
+    document.addEventListener('input', function (e) { var t = e.target; if (t.matches && t.matches('input[data-dl]') && !t._pick) show(t); });
+    document.addEventListener('pointerdown', function (e) {
+      var b = e.target.closest && e.target.closest('.dd button');
+      if (b && cur) {
+        e.preventDefault(); var inp = cur; inp.value = b.dataset.v; hide();
+        inp._pick = true; inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true })); inp._pick = false;
+        return;
+      }
+      if (dd && !(e.target.closest && e.target.closest('.dd')) && e.target !== cur) hide();
+    }, true);
+    document.addEventListener('focusout', function (e) { if (e.target === cur) setTimeout(function () { if (document.activeElement !== cur) hide(); }, 150); });
+  })();
+
+  /* ---- template pesan pengingat (berlaku untuk semua pengguna) ---- */
+  var TPL_DEF = 'Halo {nama}, kami dari {klinik} mengingatkan jadwal terapi Anda pada {tanggal} pukul {jam} ({layanan}). Mohon konfirmasi kehadiran Anda. Terima kasih 🙏';
+  function tplGet() { var b = jst.get('mv_brand') || {}; return b.pesanPengingat || TPL_DEF; }
+  function tplFill(t, r) {
+    var p = findPatient(r.rm) || {};
+    var v = { nama: p.nama || 'Bapak/Ibu', klinik: BRAND, tanggal: fmtHari(r.tanggal), jam: timeOf(r.tanggal) ? timeOf(r.tanggal) + ' ' + TZL : '-', layanan: layNames(r) || 'terapi', kasus: r.kasus || '', alamat: p.alamat || '' };
+    return t.replace(/\{(\w+)\}/g, function (m, k) { return k in v ? v[k] : m; }).replace(/\s*\(terapi\)/, '');
+  }
+  function tplModal(after) {
+    var w = openModal('Template Pesan Pengingat', '<p class="hint" style="margin:0 0 10px">Template ini dipakai untuk <b>semua</b> pengingat jadwal oleh semua pengguna. Kata dalam kurung kurawal diganti otomatis:</p>' +
+      '<div class="tpl-k">' + ['{nama}', '{tanggal}', '{jam}', '{layanan}', '{kasus}', '{alamat}', '{klinik}'].map(function (k) { return '<button type="button" class="chip blue" data-k="' + k + '">' + k + '</button>'; }).join('') + '</div>' +
+      '<div class="f-row"><textarea id="tplT" rows="7">' + esc(tplGet()) + '</textarea></div><div class="card" style="padding:12px 14px"><b style="font-size:13px">Contoh hasil</b><p id="tplP" style="margin:6px 0 0;font-size:14px;line-height:1.5"></p></div>' +
+      '<div class="err hidden" id="tplErr"></div><div class="m-actions"><button class="btn btn-gray" id="tplDef">Kembalikan bawaan</button><button class="btn btn-grad" id="tplOk">Simpan untuk semua</button></div>');
+    var ta = $('#tplT', w), ex = { rm: '', tanggal: nowLocal().slice(0, 10) + 'T09:00', layanan: [{ nama: 'Akupunktur kesehatan' }], kasus: 'Nyeri pinggang' };
+    var prev = function () { var t = ta.value; $('#tplP', w).textContent = t.replace(/\{nama\}/g, 'Ibu Siti').replace(/\{alamat\}/g, 'Jl. Melati 3') .replace(/\{(\w+)\}/g, function (m, k) { return { klinik: BRAND, tanggal: fmtHari(ex.tanggal), jam: '09:00 ' + TZL, layanan: 'Akupunktur kesehatan', kasus: 'Nyeri pinggang' }[k] || m; }); };
+    ta.oninput = prev; prev();
+    w.querySelector('.tpl-k').onclick = function (e) { var b = e.target.closest('[data-k]'); if (!b) return; var s = ta.selectionStart || ta.value.length; ta.value = ta.value.slice(0, s) + b.dataset.k + ta.value.slice(ta.selectionEnd || s); ta.focus(); prev(); };
+    $('#tplDef', w).onclick = function () { ta.value = TPL_DEF; prev(); };
+    $('#tplOk', w).onclick = async function () {
+      busy(this, true, 'Menyimpan…');
+      try { var r = await api('template.save', { pengingat: ta.value }); var b = jst.get('mv_brand') || {}; b.pesanPengingat = r.pengingat; jst.set('mv_brand', b); closeModal(); toast('Template disimpan untuk semua pengguna.'); if (after) after(); }
+      catch (e) { busy(this, false); showErr('tplErr', e.message); }
+    };
+  }
+
+  /* ---- reset data (admin) ---- */
+  function resetModal() {
+    var w = openModal('Reset Data', '<div class="consent" style="border-color:#F3C2C2;background:#FDF2F2"><b style="color:#B42323">Perhatian.</b> Semua data <b>pasien, rekam medis, jadwal, paket, pembayaran, pengeluaran, kritik, booking, dan riwayat stok</b> akan dikosongkan.<br><br>Yang tetap: akun pengguna, daftar layanan & harga, kasus, pengaturan klinik, dan daftar stok alat.<br><br>Backup otomatis dibuat dulu sebelum reset, jadi data lama masih bisa dibuka di Google Drive.</div>' +
+      '<div class="f-row" style="margin-top:12px"><label>Ketik <b>RESET</b> untuk konfirmasi</label><input class="inp" id="rsK" autocomplete="off" autocapitalize="characters"></div>' +
+      '<div class="f-row"><label>Password admin Anda</label><input class="inp" id="rsP" type="password" autocomplete="current-password"></div><div class="err hidden" id="rsErr"></div>' +
+      '<div class="m-actions"><button class="btn btn-gray" data-close>Batal</button><button class="btn btn-red" id="rsOk">Reset sekarang</button></div>');
+    $('#rsOk', w).onclick = async function () {
+      if ($('#rsK', w).value.trim() !== 'RESET') return showErr('rsErr', 'Ketik RESET (huruf besar) untuk konfirmasi.');
+      busy(this, true, 'Membuat backup & mereset…');
+      try { var r = await api('data.reset', { konfirmasi: 'RESET', password: $('#rsP', w).value }); dropCache(); state.trash = null; state.backups = null; closeModal(); toast('Data direset. Backup: ' + r.backup); pageBackup(); }
+      catch (e) { busy(this, false); showErr('rsErr', e.message); }
+    };
+  }
+
+  /* ---- estimasi jarak di jadwal ---- */
+  state.jk = {};
+  function jarakFill() {
+    var b = jst.get('mv_brand') || {}; if (!b.alamat) return;
+    document.querySelectorAll('[data-jk]').forEach(function (el) {
+      var a = el.dataset.jk, c = state.jk[a];
+      var put = function (j) { el.innerHTML = j && j.km ? ic('pin') + ' ± ' + j.km + ' km • ' + j.menit + ' menit dari titik berangkat' : ''; };
+      if (c && c.then) c.then(put); else if (c !== undefined) put(c);
+      else state.jk[a] = api('jarak.hitung', { alamat: a }).then(function (j) { state.jk[a] = j; put(j); return j; }).catch(function () { state.jk[a] = null; return null; });
+    });
   }
 
   /* ---- detail & hapus ---- */
@@ -1690,7 +1774,7 @@
   function pageJadwal() {
     var v = $('#view');
     v.innerHTML = '<div id="jroot"><div class="card toolbar jbar"><button class="btn btn-gray btn-sm" data-mv="-1" aria-label="Bulan sebelumnya">‹</button><b class="mtitle" id="jt"></b><button class="btn btn-gray btn-sm" data-mv="1" aria-label="Bulan berikutnya">›</button>' +
-      '<button class="btn btn-soft btn-sm" data-today>Hari ini</button><button class="btn btn-grad" id="jadd">' + ic('plus') + ' Tambah Jadwal</button></div>' +
+      '<button class="btn btn-soft btn-sm" data-today>Hari ini</button><button class="btn btn-gray btn-sm" id="jtpl">Template pesan</button><button class="btn btn-grad" id="jadd">' + ic('plus') + ' Tambah Jadwal</button></div>' +
       '<div class="card cal" id="cal"><div class="empty">Memuat jadwal…</div></div><div id="jday"></div></div>';
     var root = $('#jroot');
     root.addEventListener('click', function (e) {
@@ -1703,6 +1787,7 @@
         if (a.dataset.ja === 'ingat') reminderModal(r); else if (a.dataset.ja === 'bayar') payForm({ rmd: r }); else if (a.dataset.ja === 'paket') usePaketModal(r); else if (a.dataset.ja === 'detail') recDetail(r);
       }
     });
+    $('#jtpl').onclick = function () { tplModal(); };
     $('#jadd').onclick = function () { state.page = 'rekam'; store.set('mv_page', 'rekam'); loadPage(); setTimeout(function () { var b = $('#radd'); if (b) b.click(); }, 50); };
     Promise.all([ensure('patients', 'patients.list'), ensure('records', 'rm.list'), ensure('paket', 'paket.list')]).then(function () { if (state.page === 'jadwal' && $('#cal')) renderJadwal(); })
       .catch(function (e) { if (state.page === 'jadwal' && $('#cal')) loadErr($('#cal'), e.message, pageJadwal); });
@@ -1726,20 +1811,23 @@
     $('#jday').innerHTML = '<div class="jhead"><h3 class="sec">' + esc(fmtHari(state.jd)) + '</h3>' + (addr.length ? '<a class="btn btn-grad btn-sm" target="_blank" rel="noopener" href="' + esc(routeLink(addr)) + '">' + ic('pin') + ' Rute ' + (addr.length > 1 ? addr.length + ' visit' : 'visit') + '</a>' : '') + '</div>' + (L2.length ? L2.map(function (r) {
       var st = r.status || 'terjadwal', pk = activePaket(r.rm).length && st === 'terjadwal';
       return '<div class="card jitem" data-id="' + esc(r.id) + '"><div class="jt"><b>' + esc(timeOf(r.tanggal) || '--:--') + '</b>' + stChip(st) + '</div>' +
-        '<div class="jb" data-ja="detail" data-id="' + esc(r.id) + '"><b>' + esc(patName(r.rm)) + '</b><span class="mut">' + esc(r.rm) + ' • ' + esc(r.kasus || 'Tanpa kasus') + '</span><span class="mut">' + esc(layNames(r) || 'Layanan belum dipilih') + '</span></div>' +
+        '<div class="jb" data-ja="detail" data-id="' + esc(r.id) + '"><b>' + esc(patName(r.rm)) + '</b><span class="mut">' + esc(r.rm) + ' • ' + esc(r.kasus || 'Tanpa kasus') + '</span><span class="mut">' + esc(layNames(r) || 'Layanan belum dipilih') + '</span>' + ((findPatient(r.rm) || {}).alamat ? '<span class="jk" data-jk="' + esc(findPatient(r.rm).alamat) + '"></span>' : '') + '</div>' +
         '<div class="ja"><button class="btn btn-soft btn-sm" data-ja="ingat" data-id="' + esc(r.id) + '">' + ic('phone') + ' Pengingat</button>' +
         ((findPatient(r.rm) || {}).alamat ? '<a class="btn btn-gray btn-sm" target="_blank" rel="noopener" href="' + esc(mapsLink(findPatient(r.rm).alamat)) + '">' + ic('pin') + ' Rute</a>' : '') +
         (st === 'terjadwal' ? '<button class="btn btn-grad btn-sm" data-ja="bayar" data-id="' + esc(r.id) + '">' + ic('card') + ' Bayar</button>' : '') +
         (pk ? '<button class="btn btn-gray btn-sm" data-ja="paket" data-id="' + esc(r.id) + '">' + ic('pkg') + ' Pakai paket</button>' : '') + '</div></div>';
     }).join('') : '<div class="card empty">Tidak ada jadwal pada hari ini.</div>');
+    jarakFill();
   }
   function reminderModal(r) {
     var p = findPatient(r.rm) || {}, lay = layNames(r);
-    var txt = 'Halo ' + (p.nama || 'Bapak/Ibu') + ', kami dari ' + BRAND + ' mengingatkan jadwal terapi Anda pada ' + fmtHari(r.tanggal) + (timeOf(r.tanggal) ? ' pukul ' + timeOf(r.tanggal) + ' ' + TZL : '') + (lay ? ' (' + lay + ')' : '') + '. Mohon hadir tepat waktu dan konfirmasi kehadiran Anda. Terima kasih 🙏';
+    var txt = tplFill(tplGet(), r);
     var wl = waLink(p.wa);
     var w = openModal('Pengingat Jadwal', '<div class="f-row"><label>Teks pengingat (boleh diubah)</label><textarea id="remTxt" rows="7">' + esc(txt) + '</textarea></div>' +
       (wl ? '' : '<p class="hint">Pasien ini belum memiliki nomor WhatsApp. Isi di menu Data Pasien.</p>') +
+      '<button class="btn btn-soft btn-sm" id="remTpl" style="margin-bottom:4px">Ubah template untuk semua pengingat</button>' +
       '<div class="m-actions"><button class="btn btn-gray" id="remCopy">Salin teks</button><button class="btn btn-grad" id="remWa"' + (wl ? '' : ' disabled') + '>' + ic('phone') + ' WhatsApp</button></div>');
+    $('#remTpl', w).onclick = function () { closeModal(); tplModal(function () { reminderModal(r); }); };
     $('#remCopy', w).onclick = async function () { toast((await copyText($('#remTxt', w).value)) ? 'Teks pengingat disalin.' : 'Gagal menyalin. Tahan teks lalu salin manual.', false); };
     $('#remWa', w).onclick = function () { openWA(wl + '?text=' + encodeURIComponent($('#remTxt', w).value)); };
   }
@@ -1864,6 +1952,15 @@
   }
 
   /* ---------- PEMBAYARAN ---------- */
+  /** Sisa tagihan untuk transaksi DP yang belum dilunasi (0 bila sudah lunas / bukan DP). */
+  function dpSisa(p) {
+    if (p.tipe === 'refund' || p.jenis !== 'dp') return 0;
+    var same = (state.pay || []).filter(function (x) { return p.rmdId ? x.rmdId === p.rmdId : (x.rm === p.rm && !x.rmdId && x.tanggal >= p.tanggal); });
+    if (!p.rmdId && same.some(function (x) { return x.id !== p.id && x.tipe !== 'refund' && x.jenis === 'lunas'; })) return 0;
+    var tag = Math.max.apply(null, same.map(function (x) { return x.tagihan || 0; }).concat([p.tagihan || 0]));
+    var paid = same.reduce(function (s, x) { return s + (x.tipe === 'refund' ? -x.jumlah : x.jumlah); }, 0);
+    return Math.max(0, tag - paid);
+  }
   function paidFor(rmdId, exceptId) {
     var s = 0; (state.pay || []).forEach(function (x) { if (x.rmdId === rmdId && x.id !== exceptId) s += x.tipe === 'refund' ? -x.jumlah : x.jumlah; }); return s;
   }
@@ -1882,12 +1979,14 @@
     var inM = state.pay.filter(function (p) { return dayOf(p.tanggal).slice(0, 7) === state.bm; });
     var masuk = 0, ref = 0; inM.forEach(function (p) { if (p.tipe === 'refund') ref += p.jumlah; else masuk += p.jumlah; });
     var rows = inM.filter(function (p) { return !q || (patName(p.rm) + ' ' + p.rm + ' ' + p.inv).toLowerCase().indexOf(q) > -1; }).sort(function (a, c) { return a.tanggal < c.tanggal ? 1 : -1; });
+    var openDp = inM.filter(function (p) { return dpSisa(p) > 0; }).length;
     b.innerHTML = '<div class="card toolbar"><div class="search">' + ic('search') + '<input id="bq" type="search" placeholder="Cari pasien, RM, atau no. invoice..." autocomplete="off" value="' + esc(state.bq) + '"></div>' + monthBar('bm') +
       '<button class="btn btn-grad" id="bAdd">' + ic('plus') + ' Catat Pembayaran</button></div>' +
       stats([['Pemasukan', rp(masuk)], ['Refund', rp(ref), 'neg'], ['Pendapatan bersih', rp(masuk - ref), 'pos']]) +
+      (openDp ? '<div class="card dp-warn">' + openDp + ' transaksi DP belum lunas (ditandai merah)</div>' : '') +
       '<div class="card plain" id="trxl">' + (rows.length ? rows.map(function (p) {
-        var ref = p.tipe === 'refund';
-        return '<div class="lrow trx" data-id="' + esc(p.id) + '"><div class="lm" data-a="inv"><b>' + esc(patName(p.rm)) + '</b><span class="mut">' + esc(p.inv) + ' • ' + fmtD(p.tanggal) + ' • ' + (ref ? 'Refund' : (p.jenis === 'dp' ? 'DP' : 'Lunas')) + ' • ' + (p.metode === 'transfer' ? 'Transfer' : 'Tunai') + '</span></div>' +
+        var ref = p.tipe === 'refund', s = dpSisa(p);
+        return '<div class="lrow trx' + (s > 0 ? ' dp-open' : '') + '" data-id="' + esc(p.id) + '"><div class="lm" data-a="inv"><b>' + esc(patName(p.rm)) + (s > 0 ? ' <span class="chip red">Belum lunas • sisa ' + rp(s) + '</span>' : '') + '</b><span class="mut">' + esc(p.inv) + ' • ' + fmtD(p.tanggal) + ' • ' + (ref ? 'Refund' : (p.jenis === 'dp' ? 'DP' : 'Lunas')) + ' • ' + (p.metode === 'transfer' ? 'Transfer' : 'Tunai') + '</span></div>' +
           '<div class="lp ' + (ref ? 'neg' : '') + '">' + (ref ? '− ' : '') + rp(p.jumlah) + '</div><button class="icon-btn" data-a="edit" aria-label="Edit">' + ic('pencil') + '</button>' + (admin ? '<button class="icon-btn del" data-a="del" aria-label="Hapus">' + ic('trash') + '</button>' : '') + '</div>';
       }).join('') : '<div class="empty">Belum ada transaksi pada bulan ini.</div>') + '</div>';
     $('#bm').onchange = function () { if (this.value) { state.bm = this.value; renderTrx(); } };
@@ -2281,7 +2380,9 @@
     var v = $('#view');
     v.innerHTML = '<div id="bkroot"><div class="card plain" style="padding:16px"><b>Backup data</b><p class="hint" style="margin:6px 0 12px">Salinan seluruh Google Sheet disimpan di folder "Backup" pada Google Drive Anda (14 salinan terbaru dipertahankan). Backup otomatis harian aktif setelah fungsi <b>T4_setupBackup</b> dijalankan sekali di Apps Script.</p><button class="btn btn-grad btn-block" id="bkMake">' + ic('lock') + ' Buat Backup Sekarang</button></div>' +
       '<h3 class="sec">Riwayat backup</h3><div class="card plain" id="bkList"><div class="empty">Memuat…</div></div>' +
-      '<h3 class="sec">Data terhapus</h3><p class="hint" style="margin:0 0 8px">Data yang dihapus tidak hilang dari Sheet dan bisa dipulihkan di sini.</p><div class="card plain" id="trList"><div class="empty">Memuat…</div></div></div>';
+      '<h3 class="sec">Data terhapus</h3><p class="hint" style="margin:0 0 8px">Data yang dihapus tidak hilang dari Sheet dan bisa dipulihkan di sini.</p><div class="card plain" id="trList"><div class="empty">Memuat…</div></div>' +
+      '<h3 class="sec">Reset data</h3><div class="card plain" style="padding:16px"><p class="hint" style="margin:0 0 12px">Mengosongkan semua data pasien & transaksi, misalnya setelah selesai mencoba aplikasi. Backup dibuat otomatis sebelum reset.</p><button class="btn btn-red btn-block" id="rsBtn">' + ic('trash') + ' Reset Data</button></div></div>';
+    $('#rsBtn').onclick = resetModal;
     $('#bkMake').onclick = async function () {
       busy(this, true, 'Membuat backup…');
       try { var b = await api('backup.make'); state.backups = null; toast('Backup dibuat: ' + b.nama); pageBackup(); } catch (e) { busy(this, false); toast(e.message, true); }
