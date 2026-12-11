@@ -3,7 +3,9 @@
   'use strict';
 
   var CFG = window.APP_CONFIG || {};
-  var API = CFG.apiUrl || '';
+  var DB_Q = (function () { try { return new URLSearchParams(location.search).get('db') || ''; } catch (e) { return ''; } })();
+  var API = (function () { try { return localStorage.getItem('mv_api'); } catch (e) { return ''; } })() || (/^https:/.test(CFG.apiUrl || '') ? CFG.apiUrl : '');
+  if (DB_Q && /booking/.test(location.hash)) API = DB_Q;
   var BRAND = CFG.nama || 'Klinik Akupunktur', BRAND_UP = BRAND.toUpperCase();
   var TZL = CFG.zonaWaktu || 'WIB', LOGO = 'logo.png';
 
@@ -84,7 +86,7 @@
 
   /* ---------- API ---------- */
   async function api(action, data) {
-    if (!API || API.indexOf('GANTI') === 0) throw new Error('URL Web App belum diisi pada file config.js.');
+    if (!API) throw new Error('Aplikasi belum terhubung ke database.');
     var res;
     try {
       // tanpa header khusus -> "simple request", tidak memicu preflight CORS pada Apps Script
@@ -168,7 +170,8 @@
       '</form>' +
       '<div class="login-sep"></div>' +
       '<button class="link-green" id="lfb" type="button">' + ic('star') + ' Formulir Kritik &amp; Saran Pasien</button>' +
-      '<a class="link-green" href="#booking" style="margin-top:6px;text-decoration:none">' + ic('calendar') + ' Booking Terapi ke Rumah</a>' +
+      '<a class="link-green" href="' + esc(bookingUrl()) + '" style="margin-top:6px;text-decoration:none">' + ic('calendar') + ' Booking Terapi ke Rumah</a>' +
+      '<button class="link-green" id="lchg" type="button" style="margin-top:6px;color:var(--muted)">' + ic('file') + ' Ganti database</button>' +
       '</div></div>';
     state.loginMsg = '';
     $('#eye').onclick = function () {
@@ -177,6 +180,7 @@
       this.innerHTML = ic(show ? 'eyeoff' : 'eye');
     };
     $('#lfb').onclick = feedbackForm;
+    $('#lchg').onclick = changeDb;
     $('#lf').onsubmit = async function (ev) {
       ev.preventDefault();
       var u = $('#lu').value.trim(), p = $('#lp').value, b = $('#lbtn');
@@ -272,7 +276,7 @@
       ['refresh', 'activity', 'Muat Ulang Data']
     ];
     if (admin) items.push(['hr'], ['setelan', 'star', 'Pengaturan Klinik'], ['users', 'users', 'Pengguna & Hak Akses'], ['loglogin', 'clock', 'Riwayat Login'], ['logubah', 'file', 'Riwayat Perubahan Data']);
-    items.push(['hr'], ['logout', 'logout', 'Keluar']);
+    items.push(['hr'], ['gantidb', 'file', 'Ganti database'], ['logout', 'logout', 'Keluar']);
     var m = document.createElement('div');
     m.className = 'menu';
     m.innerHTML = items.map(function (i) {
@@ -284,7 +288,7 @@
     m.onclick = function (e) {
       var b = e.target.closest('[data-m]'); if (!b) return;
       closeMenu();
-      ({ form: feedbackForm, profil: profileForm, refresh: refreshAll, setelan: settingsModal, users: usersModal, loglogin: function () { logsModal('login'); }, logubah: function () { logsModal('ubah'); }, logout: doLogout })[b.dataset.m]();
+      ({ form: feedbackForm, profil: profileForm, refresh: refreshAll, setelan: settingsModal, gantidb: changeDb, users: usersModal, loglogin: function () { logsModal('login'); }, logubah: function () { logsModal('ubah'); }, logout: doLogout })[b.dataset.m]();
     };
     document.body.appendChild(m);
   }
@@ -1232,7 +1236,7 @@
   function brandCol() { var cs = getComputedStyle(document.documentElement); return [cs.getPropertyValue('--blue').trim() || '#1F6F9A', cs.getPropertyValue('--green').trim() || '#12A05C']; }
   function loadBrand() {
     applyBrand(jst.get('mv_brand'));
-    if (!API || API.indexOf('GANTI') === 0) return;
+    if (!API) return;
     api('settings.get').then(function (s) {
       var old = JSON.stringify(jst.get('mv_brand') || {}); jst.set('mv_brand', s); applyBrand(s);
       if (old !== JSON.stringify(s) && !$('#modalWrap') && !$('#rf') && !$('#bkf')) { if (isBooking()) renderBooking(); else render(); }
@@ -1321,7 +1325,7 @@
   }
 
   /* ---- booking online (halaman publik) ---- */
-  function bookingUrl() { return location.href.split('#')[0].split('?')[0] + '#booking'; }
+  function bookingUrl() { return location.href.split('#')[0].split('?')[0] + '?db=' + encodeURIComponent(API) + '#booking'; }
   function isBooking() { return /booking/.test(location.hash) || /[?&]booking/.test(location.search); }
   function renderBooking() {
     var t = nowLocal().slice(0, 10);
@@ -1603,6 +1607,41 @@
       if (c && c.then) c.then(put); else if (c !== undefined) put(c);
       else state.jk[a] = api('jarak.hitung', { alamat: a }).then(function (j) { state.jk[a] = j; put(j); return j; }).catch(function () { state.jk[a] = null; return null; });
     });
+  }
+
+  /* ================= HUBUNGKAN DATABASE ================= */
+  function cleanApi(u) { u = String(u || '').trim().replace(/\s+/g, ''); var m = /^https:\/\/script\.google\.com\/(?:a\/macros\/[^/]+|macros)\/s\/[A-Za-z0-9_-]+\/(exec|dev)$/.exec(u); return m ? (m[1] === 'dev' ? 'dev' : u) : ''; }
+  function renderConnect(msg) {
+    var guide = CFG.panduanUrl ? '<a class="link-green" href="' + esc(CFG.panduanUrl) + '" target="_blank" rel="noopener" style="text-decoration:none">' + ic('help') + ' Lihat panduan pemasangan</a>' : '';
+    $('#app').innerHTML = '<div class="login-wrap"><div class="login-card cn-card"><img class="logo" src="' + esc(LOGO) + '" alt="Logo"><h1>Hubungkan database</h1>' +
+      '<p class="sub">Sekali saja. Data klinik Anda disimpan di Google Sheet milik Anda sendiri.</p>' +
+      '<ol class="cn-steps"><li>Buka link salinan Google Sheet dari pembelian, lalu buat salinannya</li><li>Di Sheet: menu <b>Klinik &gt; Setup awal</b>, lalu Deploy sebagai Web App</li><li>Salin URL Web App (berakhiran <b>/exec</b>) dan tempel di bawah</li></ol>' +
+      '<form id="cnf" novalidate><label class="lb" for="cnU">URL Web App</label><div class="field">' + ic('file') + '<input id="cnU" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(store.get('mv_api') || '') + '"></div>' +
+      '<div class="err ' + (msg ? '' : 'hidden') + '" id="cnErr">' + esc(msg || '') + '</div>' +
+      '<button class="btn btn-grad btn-block" id="cnOk" type="submit">Hubungkan ' + ic('arrow') + '</button></form>' + (guide ? '<div class="login-sep"></div>' + guide : '') + '</div></div>';
+    $('#cnf').onsubmit = async function (e) {
+      e.preventDefault();
+      var u = cleanApi($('#cnU').value), b = $('#cnOk');
+      if (u === 'dev') return showErr('cnErr', 'Itu URL uji coba (berakhiran /dev). Pakai URL dari Deploy > Kelola deployment yang berakhiran /exec.');
+      if (!u) return showErr('cnErr', 'URL tidak valid. Salin URL Web App yang diawali https://script.google.com/macros/s/ dan berakhiran /exec.');
+      busy(b, true, 'Memeriksa…');
+      var old = API; API = u;
+      try {
+        var s = await api('settings.get');
+        if (!s || typeof s !== 'object' || !('nama' in s)) throw new Error('Database belum lengkap. Pastikan semua file Apps Script (termasuk Tahap6) sudah terpasang, lalu deploy versi baru.');
+        if (old !== u) { state.token = ''; state.user = null; store.del('mv_token'); store.del('mv_user'); dropCache(); }
+        store.set('mv_api', u); jst.set('mv_brand', s); applyBrand(s);
+        toast('Tersambung ke ' + (s.nama || 'database') + '.'); render();
+      } catch (er) {
+        API = old; busy(b, false);
+        showErr('cnErr', /Respons server tidak valid|Tidak dapat terhubung/.test(er.message) ? 'Tidak bisa tersambung. Pastikan saat deploy dipilih "Execute as: Me" dan "Who has access: Anyone", lalu salin URL /exec yang benar.' : er.message);
+      }
+    };
+  }
+  function changeDb() {
+    if (!confirm('Ganti database? Anda akan keluar dan perlu login lagi di database yang baru.')) return;
+    state.token = ''; state.user = null; store.del('mv_token'); store.del('mv_user'); store.del('mv_brand'); dropCache();
+    closeModal(); closeMenu(); renderConnect();
   }
 
   /* ---- detail & hapus ---- */
@@ -2419,7 +2458,7 @@
   })();
 
   /* ---------- start ---------- */
-  function render() { if (isBooking()) renderBooking(); else if (state.user) renderShell(); else renderLogin(); }
+  function render() { if (isBooking()) renderBooking(); else if (!API) renderConnect(); else if (state.user) renderShell(); else renderLogin(); }
   window.addEventListener('hashchange', function () { if (isBooking()) renderBooking(); else if (!$('#drawer')) render(); });
   loadBrand();
   render();

@@ -1,30 +1,17 @@
-# Manajemen Visit Klinik – Panduan Pemasangan
+# Manajemen Visit Klinik – Panduan
 
-Aplikasi ini terpisah dari aplikasi Sentara: punya spreadsheet sendiri, Apps Script sendiri, dan repo GitHub sendiri (Manajemen-visit). Data Sentara tidak tersentuh.
+## A. Untuk pembeli (dikirim lewat Lynk)
+1. Buka link **Buat salinan Google Sheet** dari pembelian, tekan "Buat salinan".
+2. Di Sheet salinan: tunggu menu **Klinik** muncul (±10 detik), pilih **1. Setup awal**, izinkan akses, lalu buat password admin.
+3. Menu **Klinik > 2. Cara deploy Web App**, ikuti langkahnya (Execute as: Me, Who has access: Anyone), salin URL berakhiran `/exec`.
+4. Buka aplikasi (APK atau link aplikasi), tempel URL di layar **Hubungkan database**, lalu login dengan username `admin`.
+5. Menu ⋮ > **Pengaturan Klinik**: isi nama, logo, warna, WhatsApp, alamat titik berangkat.
 
-## Isi
-- `index.html, app.js, style.css, config.js, sw.js, manifest.webmanifest, logo.png, icons/, tcm-*.jpg` → diunggah ke GitHub
-- `backend/` → **jangan** diunggah ke GitHub. Isinya ditempel ke Apps Script: Code.gs, Tahap2.gs, Tahap3.gs, Tahap4.gs, Tahap5.gs, Tahap6.gs
-
-## Langkah 1 – Backend (Google Sheets + Apps Script)
-1. Buat Google Sheet **baru** (bukan sheet Sentara). Beri nama, misalnya "Database Klinik".
-2. Extensions > Apps Script. Buat 6 file dan tempel isinya: Code.gs, Tahap2.gs, Tahap3.gs, Tahap4.gs, Tahap5.gs, Tahap6.gs.
-3. Di **Code.gs** bagian `CFG`, cukup ubah `ADMIN_PASSWORD_AWAL` (password admin pertama). Boleh juga `NAMA_KLINIK` (nama folder di Drive).
-   Nama klinik, logo, warna, WA, dan alamat titik berangkat diatur nanti dari dalam aplikasi.
-4. Jalankan fungsi berikut satu per satu dari editor (pilih nama fungsi > Run), izinkan akses bila diminta:
-   `setup` → `T2_setup` → `T3_setup` → `T4_setupBackup` → `T5_setup` → `T6_setup`
-5. Deploy > New deployment > Web app. Execute as: **Me**. Who has access: **Anyone**. Salin URL yang berakhiran `/exec`.
-
-## Langkah 2 – Tampilan (GitHub Pages)
-1. Buka `config.js`, isi `apiUrl` dengan URL dari langkah 1.5. Hanya ini yang perlu diedit.
-2. (Opsional) ganti `icons/` dengan logo klinik untuk ikon aplikasi di HP.
-3. Unggah semua file (kecuali folder `backend`) ke repo **Manajemen-visit**.
-4. Settings > Pages > Branch `main` > Save. Alamat aplikasinya: `https://sentaraakupunktur.github.io/Manajemen-visit/`
-5. Untuk APK: masukkan alamat itu ke PWABuilder seperti biasa.
-
-## Langkah 3 – Atur klinik & coba
-1. Login sebagai admin > menu ⋮ > **Pengaturan Klinik**: isi nama, logo, warna, WhatsApp klinik, alamat titik berangkat.
-2. Di jendela yang sama, tekan **Isi data contoh** untuk mencoba semua fitur. Hapus lagi dengan **Hapus data contoh** sebelum dipakai sungguhan.
+## B. Untuk penjual
+- Repo Manajemen-visit = satu aplikasi untuk semua pembeli. Di `config.js`, `apiUrl` dibiarkan kosong.
+- Buat **Sheet template**: Google Sheet baru yang kosong, tempel 6 file dari folder `backend` ke Apps Script-nya, simpan, jangan jalankan setup. Link untuk pembeli: `https://docs.google.com/spreadsheets/d/ID_SHEET/copy`
+- Link booking pasien diambil dari menu Booking Masuk > Salin link booking (sudah berisi alamat database klinik tersebut).
+- Update tampilan cukup push ke repo; semua pembeli ikut ter-update. Perubahan file .gs harus ditempel pembeli ke salinan Sheet masing-masing.
 
 ## Fitur baru
 **Paket B – Klinis** (formulir Tindakan)
