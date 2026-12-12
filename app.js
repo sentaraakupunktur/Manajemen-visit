@@ -1670,8 +1670,8 @@
         if (old !== u) { state.token = ''; state.user = null; store.del('smv_token'); store.del('smv_user'); dropCache(); }
         store.set('smv_api', u); jst.set('smv_brand', s); applyBrand(s);
         var st = null; try { st = await api('setup.status'); } catch (x) {}
-        toast('Tersambung ke ' + (s.nama || 'database') + '.');
-        if (!LOCK && st && st.siap === false) renderSetup(); else render();
+        toast(!LOCK && st && st.siap === false ? 'Database baru terdeteksi.' : 'Tersambung ke ' + (s.nama || 'database') + '.');
+        if (!LOCK && st && st.siap === false) { store.del('smv_brand'); applyBrand({ nama: CFG.nama, baris1: CFG.namaBaris1, baris2: CFG.namaBaris2 }); LOGO = 'logo.png'; renderSetup(); } else render();
       } catch (er) {
         API = old; busy(b, false);
         showErr('cnErr', /Respons server tidak valid|Tidak dapat terhubung/.test(er.message) ? 'Tidak bisa tersambung. Pastikan saat deploy dipilih "Execute as: Me" dan "Who has access: Anyone", lalu salin URL /exec yang benar.' : er.message);
@@ -1681,18 +1681,20 @@
   function renderSetup() {
     $('#app').innerHTML = '<div class="login-wrap"><div class="login-card cn-card"><img class="logo" src="' + esc(LOGO) + '" alt="Logo"><h1>Buat akun admin</h1>' +
       '<p class="sub">Database baru terdeteksi. Buat password admin untuk menyiapkan semua sheet secara otomatis.</p>' +
-      '<form id="suf" novalidate><label class="lb">Username</label><div class="field">' + ic('user') + '<input value="admin" disabled></div>' +
+      '<form id="suf" novalidate><label class="lb" for="suN">Nama klinik / praktik Anda</label><div class="field">' + ic('home') + '<input id="suN" autocomplete="organization" placeholder="Contoh: Klinik Sehat Akupunktur"></div>' +
+      '<label class="lb">Username</label><div class="field">' + ic('user') + '<input value="admin" disabled></div>' +
       '<label class="lb" for="suP">Password admin (minimal 6 karakter)</label><div class="field">' + ic('lock') + '<input id="suP" type="password" autocomplete="new-password"></div>' +
       '<label class="lb" for="suP2">Ulangi password</label><div class="field">' + ic('lock') + '<input id="suP2" type="password" autocomplete="new-password"></div>' +
       '<div class="err hidden" id="suErr"></div><button class="btn btn-grad btn-block" id="suOk" type="submit">Siapkan database ' + ic('arrow') + '</button></form>' +
       '<div class="login-sep"></div><button class="link-green" id="suBack" type="button" style="color:var(--muted)">' + ic('file') + ' Ganti database</button></div></div>';
     $('#suBack').onclick = changeDb;
     $('#suf').onsubmit = async function (e) {
-      e.preventDefault(); var p1 = $('#suP').value, p2 = $('#suP2').value, b = $('#suOk');
+      e.preventDefault(); var nm = $('#suN').value.trim(), p1 = $('#suP').value, p2 = $('#suP2').value, b = $('#suOk');
+      if (!nm) return showErr('suErr', 'Isi nama klinik atau praktik Anda.');
       if (p1.length < 6) return showErr('suErr', 'Password minimal 6 karakter.');
       if (p1 !== p2) return showErr('suErr', 'Kedua password tidak sama.');
       busy(b, true, 'Menyiapkan database… (±30 detik)');
-      try { await api('setup.init', { password: p1 }); state.loginMsg = ''; toast('Database siap. Silakan login dengan username admin.'); renderLogin(); var u = $('#lu'); if (u) u.value = 'admin'; }
+      try { await api('setup.init', { password: p1, nama: nm }); state.loginMsg = ''; try { var sg = await api('settings.get'); jst.set('smv_brand', sg); applyBrand(sg); } catch (x) {} toast('Database siap. Silakan login dengan username admin.'); renderLogin(); var u = $('#lu'); if (u) u.value = 'admin'; }
       catch (er) { busy(b, false); showErr('suErr', er.message); }
     };
   }
