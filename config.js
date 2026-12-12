@@ -11,5 +11,5 @@ window.APP_CONFIG = {
   tagline: 'Homecare Akupunktur & Bekam',
   zonaWaktu: 'WIB',
   panduanUrl: '',                     // opsional: link video/PDF panduan untuk pembeli
-  pusatUrl: ''                        // URL Web App "Pusat SimVisit" milik penjual (catatan pemasangan pembeli)
+  pusatUrl: 'https://script.google.com/macros/s/AKfycbw6b-4cpKkPs-rbgHU67-NG4EbqVqVkt32IenQoF2Zc57BqiUuON3f_GvErCuxvWa_M/exec'                        // URL Web App "Pusat SimVisit" milik penjual (catatan pemasangan pembeli)
 };
