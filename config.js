@@ -10,5 +10,6 @@ window.APP_CONFIG = {
   namaBaris2: 'Visit Klinik',
   tagline: 'Homecare Akupunktur & Bekam',
   zonaWaktu: 'WIB',
-  panduanUrl: ''                      // opsional: link video/PDF panduan untuk pembeli
+  panduanUrl: '',                     // opsional: link video/PDF panduan untuk pembeli
+  pusatUrl: ''                        // URL Web App "Pusat SimVisit" milik penjual (catatan pemasangan pembeli)
 };

@@ -222,6 +222,7 @@
   var SOON = [];
 
   function renderShell() {
+    setTimeout(pingHarian, 1500);
     var nav = [['dashboard', 'home', 'Dashboard'], ['pasien', 'users', 'Data Pasien'], ['rekam', 'clip', 'Rekam Medis'], ['kasus', 'book', 'Kasus'], ['jadwal', 'calendar', 'Jadwal Terapi'], ['booking', 'calendar', 'Booking Masuk'], ['followup', 'phone', 'Follow-up Pasien'], ['layanan', 'pkg', 'Layanan & Paket'], ['bayar', 'card', 'Pembayaran'], ['stok', 'box', 'Stok Alat'], ['kritik', 'msg', 'Kritik & Saran']].concat(state.user.role === 'admin' ? [['komisi', 'coin', 'Komisi Terapis'], ['laporan', 'file', 'Laporan Bulanan'], ['backup', 'lock', 'Backup & Pemulihan']] : []).map(function (n) {
       return '<button class="nav" data-nav="' + n[0] + '">' + ic(n[1]) + n[2] + '</button>';
     }).join('') + SOON.map(function (n) {
@@ -1670,14 +1671,29 @@
         if (old !== u) { state.token = ''; state.user = null; store.del('smv_token'); store.del('smv_user'); dropCache(); }
         store.set('smv_api', u); jst.set('smv_brand', s); applyBrand(s);
         var st = null; try { st = await api('setup.status'); } catch (x) {}
+        pingPusat('connect', st && st.siap === false ? { nama: '' } : null);
         toast(!LOCK && st && st.siap === false ? 'Database baru terdeteksi.' : 'Tersambung ke ' + (s.nama || 'database') + '.');
         if (!LOCK && st && st.siap === false) { store.del('smv_brand'); applyBrand({ nama: CFG.nama, baris1: CFG.namaBaris1, baris2: CFG.namaBaris2 }); LOGO = 'logo.png'; renderSetup(); } else render();
       } catch (er) {
-        API = old; busy(b, false);
+        API = old; busy(b, false); pingPusat('gagal', { nama: '', detail: er.message }, 'dev-' + devId());
         showErr('cnErr', /Respons server tidak valid|Tidak dapat terhubung/.test(er.message) ? 'Tidak bisa tersambung. Pastikan saat deploy dipilih "Execute as: Me" dan "Who has access: Anyone", lalu salin URL /exec yang benar.' : er.message);
       }
     };
   }
+  /* ---- kabar ke Pusat SimVisit milik penjual (hanya status pemasangan, tanpa data pasien) ---- */
+  var VERSI = '1.0';
+  function fnv(t) { var h = 2166136261; for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(16) + (t.length * 7919 % 65536).toString(16); }
+  function devId() { var d = store.get('smv_dev'); if (!d) { d = Math.random().toString(36).slice(2, 12); store.set('smv_dev', d); } return d; }
+  function uaShort() { var u = navigator.userAgent, m = /Android [\d.]+/.exec(u) || /(iPhone|iPad).*?OS [\d_]+/.exec(u); return (m ? m[0].replace(/_/g, '.') : (/Windows|Mac|Linux/.exec(u) || ['Browser'])[0]) + (/\bwv\b/.test(u) ? ' (WebView)' : ''); }
+  function pingPusat(ev, extra, id) {
+    var u = CFG.pusatUrl; if (LOCK || !/^https:\/\//.test(u || '')) return;
+    try {
+      var b = jst.get('smv_brand') || {};
+      var o = Object.assign({ t: 'smv-ping', id: id || ('db-' + fnv(API || '')), ev: ev, versi: VERSI, ua: uaShort(), nama: b.nama || '' }, extra || {});
+      fetch(u, { method: 'POST', mode: 'no-cors', body: JSON.stringify(o) }).catch(function () {});
+    } catch (e) {}
+  }
+  function pingHarian() { var t = nowLocal().slice(0, 10); if (store.get('smv_pd') === t) return; store.set('smv_pd', t); pingPusat('aktif'); }
   function renderSetup() {
     $('#app').innerHTML = '<div class="login-wrap"><div class="login-card cn-card"><img class="logo" src="' + esc(LOGO) + '" alt="Logo"><h1>Buat akun admin</h1>' +
       '<p class="sub">Database baru terdeteksi. Buat password admin untuk menyiapkan semua sheet secara otomatis.</p>' +
@@ -1694,7 +1710,7 @@
       if (p1.length < 6) return showErr('suErr', 'Password minimal 6 karakter.');
       if (p1 !== p2) return showErr('suErr', 'Kedua password tidak sama.');
       busy(b, true, 'Menyiapkan database… (±30 detik)');
-      try { await api('setup.init', { password: p1, nama: nm }); state.loginMsg = ''; try { var sg = await api('settings.get'); jst.set('smv_brand', sg); applyBrand(sg); } catch (x) {} toast('Database siap. Silakan login dengan username admin.'); renderLogin(); var u = $('#lu'); if (u) u.value = 'admin'; }
+      try { await api('setup.init', { password: p1, nama: nm }); pingPusat('setup', { nama: nm }); state.loginMsg = ''; try { var sg = await api('settings.get'); jst.set('smv_brand', sg); applyBrand(sg); } catch (x) {} toast('Database siap. Silakan login dengan username admin.'); renderLogin(); var u = $('#lu'); if (u) u.value = 'admin'; }
       catch (er) { busy(b, false); showErr('suErr', er.message); }
     };
   }
