@@ -4,8 +4,9 @@
 
   var CFG = window.APP_CONFIG || {};
   var DB_Q = (function () { try { return new URLSearchParams(location.search).get('db') || ''; } catch (e) { return ''; } })();
-  var API = (function () { try { return localStorage.getItem('mv_api'); } catch (e) { return ''; } })() || (/^https:/.test(CFG.apiUrl || '') ? CFG.apiUrl : '');
-  if (DB_Q && /booking/.test(location.hash)) API = DB_Q;
+  var LOCK = !!CFG.kunciDb && /^https:/.test(CFG.apiUrl || '');   // bila kunciDb di config.js: layar "Hubungkan database" tidak dipakai
+  var API = LOCK ? CFG.apiUrl : (function () { try { return localStorage.getItem('smv_api'); } catch (e) { return ''; } })() || (/^https:/.test(CFG.apiUrl || '') ? CFG.apiUrl : '');
+  if (!LOCK && DB_Q && /booking/.test(location.hash)) API = DB_Q;
   var BRAND = CFG.nama || 'Klinik Akupunktur', BRAND_UP = BRAND.toUpperCase();
   var TZL = CFG.zonaWaktu || 'WIB', LOGO = 'logo.png';
 
@@ -68,20 +69,20 @@
 
   /* ---------- state ---------- */
   var state = {
-    token: store.get('mv_token') || '',
+    token: store.get('smv_token') || '',
     user: null,
-    page: store.get('mv_page') || 'dashboard',
+    page: store.get('smv_page') || 'dashboard',
     patients: null,
     q: '',
     status: 'all',
     loginMsg: ''
   };
-  try { state.user = JSON.parse(store.get('mv_user') || 'null'); } catch (e) { state.user = null; }
+  try { state.user = JSON.parse(store.get('smv_user') || 'null'); } catch (e) { state.user = null; }
   if (!state.token) state.user = null;
 
   function saveSession() {
-    store.set('mv_token', state.token);
-    store.set('mv_user', JSON.stringify(state.user));
+    store.set('smv_token', state.token);
+    store.set('smv_user', JSON.stringify(state.user));
   }
 
   /* ---------- API ---------- */
@@ -171,7 +172,7 @@
       '<div class="login-sep"></div>' +
       '<button class="link-green" id="lfb" type="button">' + ic('star') + ' Formulir Kritik &amp; Saran Pasien</button>' +
       '<a class="link-green" href="' + esc(bookingUrl()) + '" style="margin-top:6px;text-decoration:none">' + ic('calendar') + ' Booking Terapi ke Rumah</a>' +
-      '<button class="link-green" id="lchg" type="button" style="margin-top:6px;color:var(--muted)">' + ic('file') + ' Ganti database</button>' +
+      (LOCK ? '' : '<button class="link-green" id="lchg" type="button" style="margin-top:6px;color:var(--muted)">' + ic('file') + ' Ganti database</button>') +
       '</div></div>';
     state.loginMsg = '';
     $('#eye').onclick = function () {
@@ -180,7 +181,7 @@
       this.innerHTML = ic(show ? 'eyeoff' : 'eye');
     };
     $('#lfb').onclick = feedbackForm;
-    $('#lchg').onclick = changeDb;
+    if ($('#lchg')) $('#lchg').onclick = changeDb;
     $('#lf').onsubmit = async function (ev) {
       ev.preventDefault();
       var u = $('#lu').value.trim(), p = $('#lp').value, b = $('#lbtn');
@@ -190,13 +191,13 @@
         var r = await api('login', { username: u, password: p });
         state.token = r.token; state.user = r.user; state.page = 'dashboard'; state.patients = null;
         saveSession(); render();
-      } catch (e) { busy(b, false); if (/Users" belum ada|Jalankan setup/.test(e.message)) return renderSetup(); showErr('lerr', e.message); }
+      } catch (e) { busy(b, false); if (!LOCK && /Users" belum ada|Jalankan setup/.test(e.message)) return renderSetup(); showErr('lerr', e.message); }
     };
   }
 
   function doLogout(msg) {
     state.token = ''; state.user = null; state.patients = null;
-    store.del('mv_token'); store.del('mv_user');
+    store.del('smv_token'); store.del('smv_user');
     state.loginMsg = typeof msg === 'string' ? msg : '';
     closeModal(); closeMenu(); render();
   }
@@ -253,7 +254,7 @@
     loadPage();
   }
 
-  function go(p) { staleCheck(); state.page = p; store.set('mv_page', p); loadPage(); }
+  function go(p) { staleCheck(); state.page = p; store.set('smv_page', p); loadPage(); }
 
   function loadPage() {
     if (!PAGES[state.page] || (/^(laporan|backup|komisi)$/.test(state.page) && state.user.role !== 'admin')) state.page = 'dashboard';
@@ -276,7 +277,7 @@
       ['refresh', 'activity', 'Muat Ulang Data']
     ];
     if (admin) items.push(['hr'], ['setelan', 'star', 'Pengaturan Klinik'], ['users', 'users', 'Pengguna & Hak Akses'], ['loglogin', 'clock', 'Riwayat Login'], ['logubah', 'file', 'Riwayat Perubahan Data']);
-    items.push(['hr'], ['gantidb', 'file', 'Ganti database'], ['logout', 'logout', 'Keluar']);
+    items.push(['hr']); if (!LOCK) items.push(['gantidb', 'file', 'Ganti database']); items.push(['logout', 'logout', 'Keluar']);
     var m = document.createElement('div');
     m.className = 'menu';
     m.innerHTML = items.map(function (i) {
@@ -728,7 +729,7 @@
   function nowLocal() { var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); }
   async function ensure(key, action) { if (!state[key]) state[key] = await api(action); return state[key]; }
   function patName(rm) { var p = findPatient(rm); return p ? p.nama : '(pasien dihapus)'; }
-  function layNames(r) { return (r.layanan || []).map(function (l) { return l.nama; }).join(', '); }
+  function layNames(r) { var n = (r.layanan || []).map(function (l) { return l.nama; }); if (r.paketNama) n.unshift('Paket: ' + r.paketNama); return n.join(', '); }
   function stChip(s) { var x = STATUS[s] || STATUS.terjadwal; return '<span class="chip ' + x[1] + '">' + x[0] + '</span>'; }
   function upsert(list, r, key) { var i = list.findIndex(function (x) { return x[key] === r[key]; }); if (i > -1) list[i] = r; else list.unshift(r); }
   function loadErr(el, msg, retry) { el.innerHTML = errBox(msg); el.querySelector('[data-retry]').onclick = retry; }
@@ -831,7 +832,7 @@
     r = r || {};
     var edit = !!r.id, v = $('#view');
     v.innerHTML = '<div class="empty">Memuat formulir…</div>';
-    try { await Promise.all([ensure('patients', 'patients.list'), ensure('kasus', 'kasus.list'), ensure('layanan', 'layanan.list'), ensureSoft('stok', 'stok.list'), ensureSoft('terapis', 'terapis.list')]); }
+    try { await Promise.all([ensure('patients', 'patients.list'), ensure('kasus', 'kasus.list'), ensure('layanan', 'layanan.list'), ensureSoft('stok', 'stok.list'), ensureSoft('terapis', 'terapis.list'), ensureSoft('paket', 'paket.list')]); }
     catch (e) { return loadErr(v, e.message, function () { recForm(r); }); }
     var pat = r.rm ? findPatient(r.rm) : null;
     var layOn = (r.layanan || []).map(function (l) { return l.id; });
@@ -845,7 +846,8 @@
       det('1. Data Tindakan', fT('tanggal', 'Tanggal & waktu tindakan *', r.tanggal || nowLocal(), '', 'datetime-local') +
         '<div class="f-row"><label>Pasien (nomor RM / nama) *</label><input class="inp" name="pas" list="dlPas" placeholder="Ketik RM atau nama lalu pilih" autocomplete="off" value="' + esc(pat ? pat.rm + ' | ' + pat.nama : (r.rm || '')) + '"></div>' +
         '<div class="f-row"><label>Kasus</label><input class="inp" name="kasus" list="dlKasus" placeholder="Pilih dari daftar kasus atau tulis sendiri" autocomplete="off" value="' + esc(r.kasus || '') + '"></div>' +
-        '<div class="f-row"><label>Layanan terapi / paket</label>' + chips('layanan', state.layanan.filter(function (x) { return x.aktif !== false || layOn.indexOf(x.id) > -1; }).map(function (x) { return [x.id, x.nama + ' (' + rp(x.harga) + ')']; }), layOn) + '</div>' +
+        '<div class="f-row hidden" id="pkBox"></div>' +
+        '<div class="f-row"><label id="layLbl">Layanan terapi / paket</label>' + chips('layanan', state.layanan.filter(function (x) { return x.aktif !== false || layOn.indexOf(x.id) > -1; }).map(function (x) { return [x.id, x.nama + ' (' + rp(x.harga) + ')']; }), layOn) + '</div>' +
         '<div class="f-row"><label>Alat / teknik yang digunakan</label>' + chips('alat', ALAT, r.alat || []) + '</div>' +
         fA('saran', 'Saran / anjuran / pantangan', r.saran) + fA('rencana', 'Rencana terapi berikutnya', r.rencana), true) +
       det('2. Anamnesis', fA('keluhan', 'Keluhan utama', r.keluhan) + fA('operasi', 'Riwayat operasi / ring jantung', r.operasi) + fA('obat', 'Riwayat konsumsi obat', r.obat) + fA('alergi', 'Riwayat alergi', r.alergi) +
@@ -887,6 +889,20 @@
     var back = function () { pageRekam(); window.scrollTo(0, 0); };
     $('#rBack').onclick = back; $('#rCancel').onclick = back;
     form.addEventListener('click', function (e) { var h = e.target.closest('[data-help]'); if (h) helpModal(h.dataset.help); });
+    /* Paket terapi aktif: bila pasien punya paket, pilih paketnya (tidak perlu memilih layanan lagi, kecuali menambah treatment lain) */
+    var usedPk = edit ? (state.paket || []).filter(function (p) { return (p.riwayat || []).some(function (u) { return u.rmdId === r.id; }); })[0] : null;
+    var pkRender = function () {
+      var box = $('#pkBox'), rmv = String(form.elements.pas.value).split(' | ')[0].trim(), cur = form.elements.paketId ? form.elements.paketId.value : (r.paketId || '');
+      var lst = findPatient(rmv) ? activePaket(rmv) : [];
+      if (usedPk && usedPk.rm === rmv) { box.classList.remove('hidden'); box.innerHTML = '<label>Paket terapi</label><div class="note">Tindakan ini memakai paket <b>' + esc(usedPk.nama) + '</b> (' + usedPk.terpakai + '/' + usedPk.total + ' sesi terpakai). Untuk membatalkan, buka menu Layanan & Paket.</div><input type="hidden" name="paketId" value="' + esc(usedPk.id) + '">'; $('#layLbl').textContent = 'Layanan tambahan (hanya jika menambah treatment lain)'; return; }
+      if (!lst.length) { box.classList.add('hidden'); box.innerHTML = ''; $('#layLbl').textContent = 'Layanan terapi / paket'; return; }
+      if (cur === '' && !edit && !form.dataset.pkTouched) cur = lst[0].id;
+      box.classList.remove('hidden');
+      box.innerHTML = '<label>Paket terapi aktif</label><select name="paketId" id="pkSel"><option value="">Tidak memakai paket</option>' + lst.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === cur ? ' selected' : '') + '>' + esc(p.nama) + ' — sisa ' + (p.total - p.terpakai) + ' sesi (s.d. ' + fmtD(p.kedaluwarsa) + ')</option>'; }).join('') + '</select><p class="hint" id="pkHint" style="margin:4px 0 0"></p>';
+      var upd = function () { var on = !!$('#pkSel').value; form.dataset.pkTouched = '1'; $('#layLbl').textContent = on ? 'Layanan tambahan (hanya jika menambah treatment lain)' : 'Layanan terapi / paket'; $('#pkHint').textContent = on ? 'Satu sesi paket dipakai untuk tindakan ini. Pilih layanan di bawah hanya bila pasien menambah treatment lain.' : ''; };
+      $('#pkSel').onchange = upd; upd();
+    };
+    form.elements.pas.addEventListener('change', pkRender); form.elements.pas.addEventListener('input', pkRender); pkRender();
     form.elements.pas.addEventListener('change', function () {
       var p = findPatient(String(this.value).split(' | ')[0].trim()); $('#haidBox').classList.toggle('hidden', !!p && p.jk === 'L');
     });
@@ -916,10 +932,12 @@
       delete o.pas;
       o.id = r.id || ''; o.rm = pp.rm; o.status = r.status || 'terjadwal';
       o.layanan = state.layanan.filter(function (x) { return (o.layanan || []).indexOf(x.id) > -1; }).map(function (x) { return { id: x.id, nama: x.nama, harga: x.harga, sesi: x.sesi }; });
+      var pkId = (o.paketId || ''), pkRec = pkId ? (state.paket || []).filter(function (p) { return p.id === pkId; })[0] : null;
+      o.paketId = pkRec ? pkRec.id : ''; o.paketNama = pkRec ? pkRec.nama : '';
       o.foto = delFoto ? '' : (r.foto || '');
       o.setuju = (o.setuju || []).length > 0;
       o.body = marks.slice();
-      o.bahan = bahanRead(form); o.terapis = $('#rfTer') ? $('#rfTer').value : (r.terapis || '');
+      o.bahan = bahanRead(form); o.terapis = $('#rfTer') ? $('#rfTer').value : (r.terapis || ''); o.terapis2 = $('#rfTer2') ? $('#rfTer2').value : (r.terapis2 || ''); if (o.terapis2 && o.terapis2 === o.terapis) o.terapis2 = '';
       if (!$('#rfTer') || !(state.stok || []).length) { if (r.bahan && !(state.stok || []).length) o.bahan = r.bahan; }
       o.ttd = r.ttd || ''; o.ttdWaktu = r.ttdWaktu || '';
       var sigNew = sig && sig.used();
@@ -929,8 +947,14 @@
       try {
         if (newFoto) { var u = await api('rm.foto.upload', { dataUrl: newFoto }); o.foto = u.id; }
         if (sigNew) { var t = await api('rm.foto.upload', { dataUrl: sig.data() }); o.ttd = t.id; o.ttdWaktu = nowLocal(); }
-        var saved = await api('rm.save', o);
-        upsert(state.records, saved, 'id'); toast(edit ? 'Rekam medis diperbarui.' : 'Rekam medis tersimpan.'); back();
+        var saved = await api('rm.save', o), pkMsg = '';
+        if (pkRec && !(usedPk && usedPk.id === pkRec.id)) {
+          if (String(o.tanggal).slice(0, 10) <= nowLocal().slice(0, 10)) {   // tindakan hari ini / sudah lewat: sesi paket dipakai sekarang
+            try { await api('paket.use', { paketId: pkRec.id, rmdId: saved.id }); invalidate(); pkMsg = ' Sesi paket terpakai.'; saved.status = 'selesai'; }
+            catch (pe) { pkMsg = ' Paket belum terpakai: ' + pe.message; }
+          } else pkMsg = ' Paket akan dipakai saat tindakan dilakukan (tombol Pakai paket di Jadwal).';
+        }
+        upsert(state.records || (state.records = []), saved, 'id'); toast((edit ? 'Rekam medis diperbarui.' : 'Rekam medis tersimpan.') + pkMsg); back();
       } catch (er) { busy(btn, false); showErr('rfErr', er.message); }
     };
     window.scrollTo(0, 0);
@@ -1069,7 +1093,10 @@
     var opts = '<option value="">— Pilih terapis —</option>' + tl.map(function (t) { return '<option value="' + esc(t.username) + '"' + (t.username === cur ? ' selected' : '') + '>' + esc(t.nama) + '</option>'; }).join('');
     if (cur && !tl.some(function (t) { return t.username === cur; })) opts += '<option value="' + esc(cur) + '" selected>' + esc(cur) + '</option>';
     var items = state.stok || [];
+    var cur2 = r.terapis2 || '', opts2 = '<option value="">— Tidak ada —</option>' + tl.map(function (t) { return '<option value="' + esc(t.username) + '"' + (t.username === cur2 ? ' selected' : '') + '>' + esc(t.nama) + '</option>'; }).join('');
+    if (cur2 && !tl.some(function (t) { return t.username === cur2; })) opts2 += '<option value="' + esc(cur2) + '" selected>' + esc(cur2) + '</option>';
     return '<div class="f-row"><label>Terapis yang menangani</label><select id="rfTer">' + opts + '</select></div>' +
+      '<div class="f-row"><label>Terapis ke-2 (jika kunjungan dilakukan 2 terapis)</label><select id="rfTer2">' + opts2 + '</select></div>' +
       (items.length ? '<div class="f-row"><label>Bahan terpakai (stok berkurang otomatis)</label><div class="bh">' + items.map(function (s) {
         return '<label class="bh-i"><span>' + esc(s.nama) + '<small>sisa ' + s.stok + ' ' + esc(s.satuan) + '</small></span><input type="number" inputmode="numeric" min="0" step="1" data-bh="' + esc(s.id) + '" data-std="' + s.perSesi + '" value="' + (used[s.id] || '') + '" placeholder="0"></label>';
       }).join('') + '</div><button type="button" class="btn btn-sm btn-soft" id="bhStd" style="margin-top:8px">Isi jumlah standar per sesi</button></div>' : '<p class="hint">Belum ada data stok alat. Admin bisa menambahkannya di menu Stok Alat.</p>');
@@ -1084,7 +1111,7 @@
   }
   function bahanDetail(r) {
     var b = r.bahan || [];
-    return '<h4 class="dh">Terapis & bahan</h4><dl class="kv"><dt>Terapis</dt><dd>' + esc(terapisName(r.terapis) || '-') + '</dd><dt>Bahan</dt><dd>' +
+    return '<h4 class="dh">Terapis & bahan</h4><dl class="kv"><dt>Terapis</dt><dd>' + esc(terapisName(r.terapis) || '-') + (r.terapis2 ? ' & ' + esc(terapisName(r.terapis2)) : '') + '</dd><dt>Bahan</dt><dd>' +
       (b.length ? b.map(function (x) { var s = (state.stok || []).filter(function (y) { return y.id === x.id; })[0]; return esc((s && s.nama) || x.nama || x.id) + ' × ' + x.jml; }).join('<br>') : '-') + '</dd></dl>';
   }
 
@@ -1174,9 +1201,9 @@
     var by = {};
     (state.records || []).forEach(function (r) {
       if (r.status !== 'selesai' || dayOf(r.tanggal).slice(0, 7) !== month) return;
-      var k = r.terapis || '', g = by[k] = by[k] || { visit: 0, pend: 0, list: [] };
-      var pend = Math.round((paid[r.id] || 0) + (pkSesi[r.id] || 0));
-      g.visit++; g.pend += pend; g.list.push({ r: r, pend: pend });
+      var ts = [r.terapis, r.terapis2].filter(function (x, i, arr) { return x && arr.indexOf(x) === i; }); if (!ts.length) ts = [''];
+      var pend = Math.round(paid[r.id] || 0);   // 2 terapis: tiap terapis persen dihitung dari pendapatan awal visit (tidak dibagi); terapis nominal dapat nominalnya
+      ts.forEach(function (k) { var g = by[k] = by[k] || { visit: 0, pend: 0, list: [] }; g.visit++; g.pend += pend; g.list.push({ r: r, pend: pend }); });
     });
     return by;
   }
@@ -1188,19 +1215,30 @@
       var g = by[u.username] || { visit: 0, pend: 0, list: [] };
       var kom = u.tipe === 'rp' ? u.nilai * g.visit : Math.round(g.pend * u.nilai / 100);
       tot += kom; totV += g.visit;
-      return '<div class="card km-i" data-u="' + esc(u.username) + '"><div class="st-h"><b>' + esc(u.nama) + '</b><button class="btn btn-gray btn-sm" data-ka="set">Atur komisi</button></div>' +
+      return '<div class="card km-i" data-u="' + esc(u.username) + '"><div class="st-h"><b>' + esc(u.nama) + '</b><span><button class="btn btn-gray btn-sm" data-ka="set">Atur komisi</button></span></div>' +
         '<div class="km-g"><span>Visit selesai<b>' + g.visit + '</b></span><span>Pendapatan<b>' + rp(g.pend) + '</b></span><span>Komisi<b class="pos">' + rp(kom) + '</b></span></div>' +
         '<p class="hint" style="margin:6px 0 0">Aturan: ' + (u.nilai ? (u.tipe === 'rp' ? rp(u.nilai) + ' per visit selesai' : u.nilai + '% dari pendapatan tindakan') : 'belum diatur') + '</p>' +
-        (g.list.length ? '<details class="km-d"><summary>Rincian ' + g.list.length + ' visit</summary>' + g.list.sort(function (a, b) { return a.r.tanggal < b.r.tanggal ? -1 : 1; }).map(function (x) { return '<div class="km-r"><span>' + esc(fmtD(x.r.tanggal)) + ' • ' + esc(patName(x.r.rm)) + '</span><b>' + rp(x.pend) + '</b></div>'; }).join('') + '</details>' : '') + '</div>';
+        (g.list.length ? '<details class="km-d"><summary>Rincian ' + g.list.length + ' visit</summary>' + g.list.sort(function (a, b) { return a.r.tanggal < b.r.tanggal ? -1 : 1; }).map(function (x) { return '<div class="km-r"><span>' + esc(fmtD(x.r.tanggal)) + ' • ' + esc(patName(x.r.rm)) + '</span><b>' + rp(x.pend) + ' <button class="btn btn-gray btn-sm" data-kv="' + esc(x.r.id) + '" data-ku="' + esc(u.username) + '" style="color:#c0392b;padding:2px 8px">Hapus</button></b></div>'; }).join('') + '</details>' : '') + '</div>';
     }).join('');
     var none = by[''];
     root.innerHTML = stats([['Total visit selesai', String(totV + (none ? none.visit : 0))], ['Total komisi', rp(tot), 'pos']]) + rows +
       (none ? '<div class="card empty" style="text-align:left">' + none.visit + ' visit selesai belum ada terapisnya. Buka Rekam Medis, edit tindakannya, lalu pilih terapis di bagian 13.</div>' : '') +
-      '<p class="hint">Pendapatan dihitung dari pembayaran yang terhubung ke tindakan, ditambah harga per sesi bila memakai paket.</p>';
+      '<p class="hint">Pendapatan dihitung dari pembayaran yang terhubung ke tindakan (sesuai transaksi pembayaran). Sesi paket tidak ditambah harga per sesi. Bila visit dilakukan 2 terapis, komisi persen tiap terapis dihitung dari pendapatan awal visit, sedangkan terapis bernominal tetap mendapat nominalnya.</p>';
     root.onclick = function (e) {
+      var v = e.target.closest('[data-kv]'); if (v) { komisiHapus(v.dataset.kv, v.dataset.ku, v); return; }
       var b = e.target.closest('[data-ka]'); if (!b) return;
-      var u = state.komisi.filter(function (x) { return x.username === b.closest('.km-i').dataset.u; })[0]; if (u) komisiForm(u);
+      var u = state.komisi.filter(function (x) { return x.username === b.closest('.km-i').dataset.u; })[0]; if (!u) return;
+      komisiForm(u);
     };
+  }
+  async function komisiHapus(id, un, btn) {
+    if (!confirm('Hapus komisi visit ini?\n\nNama petugas ini pada rekam medis visit ini dikosongkan. Visit lain tidak berubah.')) return;
+    btn.disabled = true;
+    try {
+      await api('komisi.delete', { rmdId: id, username: un });
+      (state.records || []).forEach(function (x) { if (x.id === id) { if (x.terapis === un) { x.terapis = x.terapis2 || ''; x.terapis2 = ''; } else if (x.terapis2 === un) x.terapis2 = ''; } });
+      renderKomisi(); toast('Komisi visit dihapus.');
+    } catch (er) { btn.disabled = false; toast(er.message, true); }
   }
   function komisiForm(u) {
     var w = openModal('Atur Komisi • ' + u.nama, '<div class="f-row"><label>Cara hitung</label><select id="kfT"><option value="persen"' + (u.tipe !== 'rp' ? ' selected' : '') + '>Persen dari pendapatan tindakan</option><option value="rp"' + (u.tipe === 'rp' ? ' selected' : '') + '>Nominal tetap per visit selesai</option></select></div>' +
@@ -1235,17 +1273,17 @@
   }
   function brandCol() { var cs = getComputedStyle(document.documentElement); return [cs.getPropertyValue('--blue').trim() || '#1F6F9A', cs.getPropertyValue('--green').trim() || '#12A05C']; }
   function loadBrand() {
-    applyBrand(jst.get('mv_brand'));
+    applyBrand(jst.get('smv_brand'));
     if (!API) return;
     api('settings.get').then(function (s) {
-      var old = JSON.stringify(jst.get('mv_brand') || {}); jst.set('mv_brand', s); applyBrand(s);
+      var old = JSON.stringify(jst.get('smv_brand') || {}); jst.set('smv_brand', s); applyBrand(s);
       if (old !== JSON.stringify(s) && !$('#modalWrap') && !$('#rf') && !$('#bkf')) { if (isBooking()) renderBooking(); else render(); }
     }).catch(function () {});
   }
 
   /* ---- pengaturan klinik (admin) ---- */
   function settingsModal() {
-    var s = jst.get('mv_brand') || {}, c = brandCol(), newLogo = null;
+    var s = jst.get('smv_brand') || {}, c = brandCol(), newLogo = null;
     var w = openModal('Pengaturan Klinik', '<form id="psf">' +
       fT('nama', 'Nama klinik (login, invoice, laporan, pesan WA)', s.nama || BRAND) +
       grid('f-2', [fT('baris1', 'Nama di menu – baris tebal', s.baris1 || CFG.namaBaris1), fT('baris2', 'Nama di menu – baris kecil', s.baris2 || CFG.namaBaris2)]) +
@@ -1273,13 +1311,13 @@
           $('#psLogo', w).src = newLogo; prev(); toast('Logo dipilih. Tekan Simpan untuk menerapkan.');
         }; im.src = fr.result; }; fr.readAsDataURL(file);
     };
-    w.addEventListener('click', function (e) { if (e.target.closest('[data-close]')) applyBrand(jst.get('mv_brand')); });
+    w.addEventListener('click', function (e) { if (e.target.closest('[data-close]')) applyBrand(jst.get('smv_brand')); });
     f.onsubmit = async function (e) {
       e.preventDefault();
       var o = { nama: f.nama.value, baris1: f.baris1.value, baris2: f.baris2.value, tagline: f.tagline.value, wa: f.wa.value, zona: f.zona.value, alamat: f.alamat.value, warna1: f.warna1.value, warna2: f.warna2.value, bookingAktif: f.bookingAktif.checked };
       if (newLogo) o.logo = newLogo;
       busy($('#psOk', w), true, 'Menyimpan…');
-      try { var r = await api('settings.save', o); if (o.logo && !r.logo) r.logo = o.logo; jst.set('mv_brand', r); applyBrand(r); closeModal(); toast('Pengaturan tersimpan.'); renderShell(); }
+      try { var r = await api('settings.save', o); if (o.logo && !r.logo) r.logo = o.logo; jst.set('smv_brand', r); applyBrand(r); closeModal(); toast('Pengaturan tersimpan.'); renderShell(); }
       catch (er) { busy($('#psOk', w), false); showErr('psErr', er.message); }
     };
     $('#demoAdd', w).onclick = function () { demoSeed(this); };
@@ -1429,7 +1467,7 @@
     Promise.all([ensure('patients', 'patients.list'), ensure('records', 'rm.list')]).then(function () { if (state.page === 'followup') renderFollowup(); })
       .catch(function (e) { if (state.page === 'followup' && $('#furoot')) loadErr($('#furoot'), e.message, pageFollowup); });
   }
-  function fuDone() { return jst.get('mv_fu') || {}; }
+  function fuDone() { return jst.get('smv_fu') || {}; }
   function renderFollowup() {
     var root = $('#furoot'); if (!root) return;
     var today = nowLocal().slice(0, 10), last = {}, next = {}, done = fuDone();
@@ -1457,7 +1495,7 @@
         var msg = 'Halo ' + x.p.nama + ', semoga sehat selalu. Kami dari ' + BRAND + ' ingin menanyakan kabar ' + (x.r.kasus ? 'keluhan ' + x.r.kasus.replace(/\s*\(.*\)/, '').toLowerCase() + ' ' : '') + 'setelah terapi terakhir pada ' + fmtD(x.r.tanggal) + '. Bila ada keluhan lagi atau ingin terapi lanjutan, kami siap datang ke rumah. Terima kasih 🙏';
         openWA(waLink(x.p.wa) + '?text=' + encodeURIComponent(msg)); m[rm] = Date.now();
       } else { if (m[rm] && (Date.now() - m[rm]) < 30 * 864e5) delete m[rm]; else m[rm] = Date.now(); }
-      jst.set('mv_fu', m); renderFollowup();
+      jst.set('smv_fu', m); renderFollowup();
     };
   }
 
@@ -1560,7 +1598,7 @@
 
   /* ---- template pesan pengingat (berlaku untuk semua pengguna) ---- */
   var TPL_DEF = 'Halo {nama}, kami dari {klinik} mengingatkan jadwal terapi Anda pada {tanggal} pukul {jam} ({layanan}). Mohon konfirmasi kehadiran Anda. Terima kasih 🙏';
-  function tplGet() { var b = jst.get('mv_brand') || {}; return b.pesanPengingat || TPL_DEF; }
+  function tplGet() { var b = jst.get('smv_brand') || {}; return b.pesanPengingat || TPL_DEF; }
   function tplFill(t, r) {
     var p = findPatient(r.rm) || {};
     var v = { nama: p.nama || 'Bapak/Ibu', klinik: BRAND, tanggal: fmtHari(r.tanggal), jam: timeOf(r.tanggal) ? timeOf(r.tanggal) + ' ' + TZL : '-', layanan: layNames(r) || 'terapi', kasus: r.kasus || '', alamat: p.alamat || '' };
@@ -1578,7 +1616,7 @@
     $('#tplDef', w).onclick = function () { ta.value = TPL_DEF; prev(); };
     $('#tplOk', w).onclick = async function () {
       busy(this, true, 'Menyimpan…');
-      try { var r = await api('template.save', { pengingat: ta.value }); var b = jst.get('mv_brand') || {}; b.pesanPengingat = r.pengingat; jst.set('mv_brand', b); closeModal(); toast('Template disimpan untuk semua pengguna.'); if (after) after(); }
+      try { var r = await api('template.save', { pengingat: ta.value }); var b = jst.get('smv_brand') || {}; b.pesanPengingat = r.pengingat; jst.set('smv_brand', b); closeModal(); toast('Template disimpan untuk semua pengguna.'); if (after) after(); }
       catch (e) { busy(this, false); showErr('tplErr', e.message); }
     };
   }
@@ -1600,7 +1638,7 @@
   /* ---- estimasi jarak di jadwal ---- */
   state.jk = {};
   function jarakFill() {
-    var b = jst.get('mv_brand') || {}; if (!b.alamat) return;
+    var b = jst.get('smv_brand') || {}; if (!b.alamat) return;
     document.querySelectorAll('[data-jk]').forEach(function (el) {
       var a = el.dataset.jk, c = state.jk[a];
       var put = function (j) { el.innerHTML = j && j.km ? ic('pin') + ' ± ' + j.km + ' km • ' + j.menit + ' menit dari titik berangkat' : ''; };
@@ -1616,7 +1654,7 @@
     $('#app').innerHTML = '<div class="login-wrap"><div class="login-card cn-card"><img class="logo" src="' + esc(LOGO) + '" alt="Logo"><h1>Hubungkan database</h1>' +
       '<p class="sub">Sekali saja. Data klinik Anda disimpan di Google Sheet milik Anda sendiri.</p>' +
       '<ol class="cn-steps"><li>Buka link salinan Google Sheet dari pembelian, lalu buat salinannya</li><li>Di Sheet: <b>Ekstensi &gt; Apps Script &gt; Terapkan &gt; Deployment baru</b> sebagai Aplikasi web (akses: Siapa saja)</li><li>Salin URL Web App (berakhiran <b>/exec</b>) dan tempel di bawah</li></ol>' +
-      '<form id="cnf" novalidate><label class="lb" for="cnU">URL Web App</label><div class="field">' + ic('file') + '<input id="cnU" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(store.get('mv_api') || '') + '"></div>' +
+      '<form id="cnf" novalidate><label class="lb" for="cnU">URL Web App</label><div class="field">' + ic('file') + '<input id="cnU" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec" value="' + esc(store.get('smv_api') || '') + '"></div>' +
       '<div class="err ' + (msg ? '' : 'hidden') + '" id="cnErr">' + esc(msg || '') + '</div>' +
       '<button class="btn btn-grad btn-block" id="cnOk" type="submit">Hubungkan ' + ic('arrow') + '</button></form>' + (guide ? '<div class="login-sep"></div>' + guide : '') + '</div></div>';
     $('#cnf').onsubmit = async function (e) {
@@ -1629,11 +1667,11 @@
       try {
         var s = await api('settings.get');
         if (!s || typeof s !== 'object' || !('nama' in s)) throw new Error('Database belum lengkap. Pastikan semua file Apps Script (termasuk Tahap6) sudah terpasang, lalu deploy versi baru.');
-        if (old !== u) { state.token = ''; state.user = null; store.del('mv_token'); store.del('mv_user'); dropCache(); }
-        store.set('mv_api', u); jst.set('mv_brand', s); applyBrand(s);
+        if (old !== u) { state.token = ''; state.user = null; store.del('smv_token'); store.del('smv_user'); dropCache(); }
+        store.set('smv_api', u); jst.set('smv_brand', s); applyBrand(s);
         var st = null; try { st = await api('setup.status'); } catch (x) {}
         toast('Tersambung ke ' + (s.nama || 'database') + '.');
-        if (st && st.siap === false) renderSetup(); else render();
+        if (!LOCK && st && st.siap === false) renderSetup(); else render();
       } catch (er) {
         API = old; busy(b, false);
         showErr('cnErr', /Respons server tidak valid|Tidak dapat terhubung/.test(er.message) ? 'Tidak bisa tersambung. Pastikan saat deploy dipilih "Execute as: Me" dan "Who has access: Anyone", lalu salin URL /exec yang benar.' : er.message);
@@ -1659,8 +1697,9 @@
     };
   }
   function changeDb() {
+    if (LOCK) return;
     if (!confirm('Ganti database? Anda akan keluar dan perlu login lagi di database yang baru.')) return;
-    state.token = ''; state.user = null; store.del('mv_token'); store.del('mv_user'); store.del('mv_brand'); dropCache();
+    state.token = ''; state.user = null; store.del('smv_token'); store.del('smv_user'); store.del('smv_brand'); dropCache();
     closeModal(); closeMenu(); renderConnect();
   }
 
@@ -1847,7 +1886,7 @@
       }
     });
     $('#jtpl').onclick = function () { tplModal(); };
-    $('#jadd').onclick = function () { state.page = 'rekam'; store.set('mv_page', 'rekam'); loadPage(); setTimeout(function () { var b = $('#radd'); if (b) b.click(); }, 50); };
+    $('#jadd').onclick = function () { state.page = 'rekam'; store.set('smv_page', 'rekam'); loadPage(); setTimeout(function () { var b = $('#radd'); if (b) b.click(); }, 50); };
     Promise.all([ensure('patients', 'patients.list'), ensure('records', 'rm.list'), ensure('paket', 'paket.list')]).then(function () { if (state.page === 'jadwal' && $('#cal')) renderJadwal(); })
       .catch(function (e) { if (state.page === 'jadwal' && $('#cal')) loadErr($('#cal'), e.message, pageJadwal); });
   }
@@ -1893,7 +1932,7 @@
   function usePaketModal(r) {
     var list = activePaket(r.rm);
     var w = openModal('Pakai Paket untuk Tindakan', '<p style="margin:0 0 10px">' + esc(patName(r.rm)) + ' • ' + fmtTgl(r.tanggal) + '</p><div class="f-row"><label>Pilih paket</label><select id="upk">' +
-      list.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.nama) + ' — sisa ' + (p.total - p.terpakai) + ' sesi (s.d. ' + fmtD(p.kedaluwarsa) + ')</option>'; }).join('') + '</select></div>' +
+      list.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === r.paketId ? ' selected' : '') + '>' + esc(p.nama) + ' — sisa ' + (p.total - p.terpakai) + ' sesi (s.d. ' + fmtD(p.kedaluwarsa) + ')</option>'; }).join('') + '</select></div>' +
       '<p class="hint">Tindakan akan berstatus Selesai. Bila kuota habis, paket menjadi Selesai.</p><div class="err hidden" id="upErr"></div>' +
       '<div class="m-actions"><button class="btn btn-gray" data-close>Batal</button><button class="btn btn-grad" id="upOk">Pakai paket</button></div>');
     $('#upOk', w).onclick = async function () {
@@ -2389,6 +2428,10 @@
       else { R[p.metode === 'transfer' ? 'transfer' : 'tunai'] += p.jumlah; R.hari[dayOf(p.tanggal)] = (R.hari[dayOf(p.tanggal)] || 0) + p.jumlah; }
     });
     exps.forEach(function (e) { R.keluar += e.jumlah; R.kat[e.kategori] = (R.kat[e.kategori] || 0) + e.jumlah; });
+    /* komisi terapis bulan ini dihitung sebagai pengeluaran */
+    var kb = komisiCalc(ym); R.komisi = 0; R.komisiDet = [];
+    (state.komisi || []).forEach(function (u) { var g = kb[u.username]; if (!g) return; var kom = u.tipe === 'rp' ? u.nilai * g.visit : Math.round(g.pend * u.nilai / 100); if (kom > 0) { R.komisi += kom; R.komisiDet.push([u.nama, kom]); } });
+    if (R.komisi) { R.keluar += R.komisi; R.kat['Komisi terapis'] = (R.kat['Komisi terapis'] || 0) + R.komisi; }
     recs.forEach(function (r) { (r.layanan || []).forEach(function (l) { R.lay[l.nama] = (R.lay[l.nama] || 0) + 1; }); if (r.kasus) R.kasus[r.kasus] = (R.kasus[r.kasus] || 0) + 1; });
     R.masuk = R.tunai + R.transfer; R.bersih = R.masuk - R.refund; R.laba = R.bersih - R.keluar;
     R.selesai = recs.filter(function (r) { return (r.status || 'terjadwal') === 'selesai'; }).length; R.jadwal = recs.length - R.selesai;
@@ -2402,7 +2445,7 @@
     var v = $('#view');
     v.innerHTML = '<div class="card toolbar no-print"><div class="f-row" style="margin:0;flex:1;min-width:150px"><input class="inp" type="month" id="rpm" value="' + state.rpm + '" aria-label="Bulan laporan"></div>' +
       '<button class="btn btn-soft" id="rpX">' + ic('file') + ' Unduh Excel</button><button class="btn btn-grad" id="rpP">' + ic('clip') + ' Cetak / PDF</button></div><div id="reportArea"><div class="card empty">Memuat data laporan…</div></div>';
-    Promise.all([ensure('patients', 'patients.list'), ensure('records', 'rm.list'), ensure('pay', 'pay.list'), ensure('exp', 'exp.list'), ensure('paket', 'paket.list')]).then(function () { if (state.page === 'laporan' && $('#reportArea')) renderLaporan(); })
+    Promise.all([ensure('patients', 'patients.list'), ensure('records', 'rm.list'), ensure('pay', 'pay.list'), ensure('exp', 'exp.list'), ensure('paket', 'paket.list'), ensureSoft('komisi', 'komisi.list')]).then(function () { if (state.page === 'laporan' && $('#reportArea')) renderLaporan(); })
       .catch(function (e) { if (state.page === 'laporan' && $('#reportArea')) loadErr($('#reportArea'), e.message, pageLaporan); });
     $('#rpm').onchange = function () { if (this.value) { state.rpm = this.value; if (state.records) renderLaporan(); } };
     $('#rpP').onclick = function () { if (!state.pay) return; document.body.classList.add('printing'); setTimeout(function () { window.print(); setTimeout(function () { document.body.classList.remove('printing'); }, 400); }, 50); };
@@ -2414,7 +2457,8 @@
     var tbl = function (rows, empty) { return rows.length ? '<table class="tbl">' + rows.map(function (r) { return '<tr><td>' + esc(r[0]) + '</td><td style="text-align:right"><b>' + esc(r[1]) + '</b></td></tr>'; }).join('') + '</table>' : '<p class="hint">' + empty + '</p>'; };
     a.innerHTML = '<div class="card rep"><div class="rep-h"><img src="' + esc(LOGO) + '" alt=""><div><b>' + esc(BRAND_UP) + '</b><span>Laporan Bulanan • ' + esc(judul) + '</span></div></div>' +
       stats([['Pendapatan bersih', rp(R.bersih), 'pos'], ['Pengeluaran', rp(R.keluar), 'neg'], ['Laba / rugi', rp(R.laba), R.laba < 0 ? 'neg' : 'pos']]) +
-      '<h4 class="dh">Keuangan</h4>' + tbl([['Pemasukan tunai', rp(R.tunai)], ['Pemasukan transfer', rp(R.transfer)], ['Refund', '− ' + rp(R.refund)], ['Pendapatan bersih', rp(R.bersih)], ['Pengeluaran', '− ' + rp(R.keluar)], ['Laba / rugi', rp(R.laba)]], '') +
+      '<h4 class="dh">Keuangan</h4>' + tbl([['Pemasukan tunai', rp(R.tunai)], ['Pemasukan transfer', rp(R.transfer)], ['Refund', '− ' + rp(R.refund)], ['Pendapatan bersih', rp(R.bersih)], ['Pengeluaran (termasuk komisi terapis)', '− ' + rp(R.keluar)], ['Laba / rugi', rp(R.laba)]], '') +
+      (R.komisiDet.length ? '<h4 class="dh">Komisi terapis (masuk pengeluaran)</h4>' + tbl(R.komisiDet.map(function (x) { return [x[0], rp(x[1])]; }).concat([['Total komisi', rp(R.komisi)]]), '') : '') +
       '<h4 class="dh">Kunjungan & pasien</h4>' + tbl([['Total tindakan', R.recs.length], ['Selesai', R.selesai], ['Masih terjadwal', R.jadwal], ['Pasien yang berkunjung', R.pasienUnik], ['Pasien baru terdaftar', R.baru], ['Paket aktif saat ini', R.paketAktif]], '') +
       '<h4 class="dh">Layanan terbanyak</h4>' + tbl(topList(R.lay).map(function (x) { return [x[0], x[1] + 'x']; }), 'Belum ada data.') +
       '<h4 class="dh">Kasus terbanyak</h4>' + tbl(topList(R.kasus).map(function (x) { return [x[0], x[1] + 'x']; }), 'Belum ada data.') +
@@ -2423,12 +2467,12 @@
       '<p class="hint" style="margin-top:14px">Dicetak ' + esc(fmtTgl(nowLocal())) + '</p></div>';
   }
   function exportXlsx(R) {
-    var sum = [['Laporan Bulanan ' + BRAND, R.ym], ['', ''], ['Pemasukan tunai', R.tunai], ['Pemasukan transfer', R.transfer], ['Refund', R.refund], ['Pendapatan bersih', R.bersih], ['Pengeluaran', R.keluar], ['Laba / rugi', R.laba], ['', ''],
+    var sum = [['Laporan Bulanan ' + BRAND, R.ym], ['', ''], ['Pemasukan tunai', R.tunai], ['Pemasukan transfer', R.transfer], ['Refund', R.refund], ['Pendapatan bersih', R.bersih], ['Pengeluaran (termasuk komisi terapis)', R.keluar], ['  - Komisi terapis', R.komisi], ['Laba / rugi', R.laba], ['', ''],
       ['Total tindakan', R.recs.length], ['Selesai', R.selesai], ['Masih terjadwal', R.jadwal], ['Pasien berkunjung', R.pasienUnik], ['Pasien baru', R.baru], ['Paket aktif', R.paketAktif], ['', ''], ['Layanan terbanyak', 'Jumlah']].concat(topList(R.lay, 20)).concat([['', ''], ['Kasus terbanyak', 'Jumlah']]).concat(topList(R.kasus, 20));
     var trx = [['Tanggal', 'Invoice', 'No. RM', 'Pasien', 'Jenis', 'Metode', 'Tagihan', 'Diskon', 'Jumlah', 'Catatan']].concat(R.pays.slice().sort(function (a, b) { return a.tanggal < b.tanggal ? -1 : 1; }).map(function (p) {
       return [p.tanggal.replace('T', ' '), p.inv, p.rm, patName(p.rm), p.tipe === 'refund' ? 'Refund' : p.jenis === 'dp' ? 'DP' : 'Lunas', p.metode === 'transfer' ? 'Transfer' : 'Tunai', p.tagihan, p.diskon, p.tipe === 'refund' ? -p.jumlah : p.jumlah, p.catatan || ''];
     }));
-    var ex = [['Tanggal', 'Kategori', 'Keterangan', 'Metode', 'Jumlah']].concat(R.exps.slice().sort(function (a, b) { return a.tanggal < b.tanggal ? -1 : 1; }).map(function (e) { return [e.tanggal, e.kategori, e.ket, e.metode === 'transfer' ? 'Transfer' : 'Tunai', e.jumlah]; }));
+    var ex = [['Tanggal', 'Kategori', 'Keterangan', 'Metode', 'Jumlah']].concat(R.exps.slice().sort(function (a, b) { return a.tanggal < b.tanggal ? -1 : 1; }).map(function (e) { return [e.tanggal, e.kategori, e.ket, e.metode === 'transfer' ? 'Transfer' : 'Tunai', e.jumlah]; })).concat(R.komisiDet.map(function (k) { return [R.ym, 'Komisi terapis', k[0], '-', k[1]]; }));
     var kj = [['Tanggal', 'No. RM', 'Pasien', 'Kasus', 'Layanan', 'Status']].concat(R.recs.slice().sort(function (a, b) { return a.tanggal < b.tanggal ? -1 : 1; }).map(function (r) { return [r.tanggal.replace('T', ' '), r.rm, patName(r.rm), r.kasus || '', layNames(r), (STATUS[r.status || 'terjadwal'] || STATUS.terjadwal)[0]]; }));
     download(xlsx([{ name: 'Ringkasan', rows: sum, widths: [34, 20], boldRows: [0, 16, 17 + topList(R.lay, 20).length + 1] }, { name: 'Transaksi', rows: trx, boldRows: [0] }, { name: 'Pengeluaran', rows: ex, boldRows: [0] }, { name: 'Kunjungan', rows: kj, boldRows: [0], widths: [18, 14, 24, 28, 34, 12] }]), 'Laporan-' + BRAND.replace(/[^A-Za-z0-9]+/g, '-') + '-' + R.ym + '.xlsx');
     toast('File Excel diunduh.');

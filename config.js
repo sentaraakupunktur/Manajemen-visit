@@ -4,6 +4,7 @@
 // Nama, logo, warna, dll. diatur dari dalam aplikasi (menu ⋮ > Pengaturan Klinik).
 window.APP_CONFIG = {
   apiUrl: '',
+  kunciDb: false,                     // true + apiUrl terisi = database dikunci (tanpa layar Hubungkan database)
   nama: 'Manajemen Visit Klinik',     // nama bawaan sebelum database terhubung
   namaBaris1: 'Manajemen',
   namaBaris2: 'Visit Klinik',
