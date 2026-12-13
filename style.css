@@ -352,3 +352,9 @@ a.btn{text-decoration:none}
 .trx.dp-open .chip{display:inline-block;white-space:nowrap;margin:3px 0 0}
 .cn-card h1{font-size:22px}
 .cn-steps{text-align:left;margin:0 0 18px;padding-left:20px;font-size:14px;line-height:1.55;color:var(--ink)}.cn-steps li{margin-bottom:6px}
+/* dialog konfirmasi di dalam aplikasi */
+.ask-wrap{position:fixed;inset:0;z-index:300;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:20px}
+.ask{background:#fff;border-radius:20px;max-width:420px;width:100%;padding:22px 20px 18px;box-shadow:0 24px 60px rgba(15,23,42,.3)}
+.ask p{margin:0 0 16px;font-size:16px;line-height:1.55;color:var(--ink)}
+.ask textarea{width:100%;box-sizing:border-box;margin-bottom:14px}
+.ask-b{display:flex;gap:10px;justify-content:flex-end}.ask-b .btn{min-width:96px}

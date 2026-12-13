@@ -1001,7 +1001,7 @@
       var b = e.target.closest('[data-m]');
       if (b) {
         var m = b.dataset.m;
-        if (m === 'undo') marks.pop(); else if (m === 'clear') { if (marks.length && confirm('Hapus semua tanda?')) marks.length = 0; } else mode = m;
+        if (m === 'undo') marks.pop(); else if (m === 'clear') { if (marks.length) askOk('Hapus semua tanda?').then(function (ok) { if (ok) { marks.length = 0; draw(); } }); return; } else mode = m;
         return draw();
       }
       var svg = e.target.closest('svg'); if (!svg) return;
@@ -1146,7 +1146,7 @@
       var s = state.stok.filter(function (x) { return x.id === b.closest('.st-i').dataset.id; })[0]; if (!s) return;
       var a = b.dataset.sa;
       if (a === 'in') stokMasukModal(s); else if (a === 'log') stokLogModal(s); else if (a === 'edit') stokForm(s);
-      else if (a === 'del' && confirm('Hapus "' + s.nama + '" dari daftar stok?')) {
+      else if (a === 'del' && (await askOk('Hapus "' + s.nama + '" dari daftar stok?'))) {
         try { await api('stok.delete', { id: s.id }); state.stok = state.stok.filter(function (x) { return x.id !== s.id; }); renderStok(); toast('Dihapus.'); } catch (er) { toast(er.message, true); }
       }
     };
@@ -1233,7 +1233,7 @@
     };
   }
   async function komisiHapus(id, un, btn) {
-    if (!confirm('Hapus komisi visit ini?\n\nNama petugas ini pada rekam medis visit ini dikosongkan. Visit lain tidak berubah.')) return;
+    if (!await askOk('Hapus komisi visit ini?\n\nNama petugas ini pada rekam medis visit ini dikosongkan. Visit lain tidak berubah.')) return;
     btn.disabled = true;
     try {
       await api('komisi.delete', { rmdId: id, username: un });
@@ -1325,7 +1325,7 @@
     $('#demoDel', w).onclick = function () { demoClear(this); };
   }
   async function demoSeed(btn) {
-    if (!confirm('Tambahkan data contoh (3 pasien beserta riwayatnya)?')) return;
+    if (!await askOk('Tambahkan data contoh (3 pasien beserta riwayatnya)?')) return;
     busy(btn, true, 'Mengisi…');
     try {
       await Promise.all([ensure('layanan', 'layanan.list'), ensureSoft('stok', 'stok.list')]);
@@ -1348,7 +1348,7 @@
     } catch (e) { busy(btn, false); toast(e.message, true); }
   }
   async function demoClear(btn) {
-    if (!confirm('Hapus semua pasien bertanda "(Contoh)" beserta rekam medisnya?')) return;
+    if (!await askOk('Hapus semua pasien bertanda "(Contoh)" beserta rekam medisnya?')) return;
     busy(btn, true, 'Menghapus…');
     try {
       dropCache(); await Promise.all([ensure('patients', 'patients.list'), ensure('records', 'rm.list'), ensure('pay', 'pay.list')]);
@@ -1439,17 +1439,17 @@
         var u = await api('booking.update', { id: bk.id, status: 'diterima', rm: rm, rmdId: rec.id });
         Object.assign(bk, u); dropCache(); closeModal(); renderBookingList(); updateBadge();
         var wl = waLink(bk.wa), msg = 'Halo ' + bk.nama + ', booking Anda di ' + BRAND + ' sudah kami jadwalkan pada ' + fmtHari(rec.tanggal) + ' pukul ' + timeOf(rec.tanggal) + ' ' + TZL + '. Terapis akan datang ke alamat Anda. Terima kasih 🙏';
-        if (wl && confirm('Jadwal dibuat. Kirim konfirmasi ke pasien lewat WhatsApp?')) openWA(wl + '?text=' + encodeURIComponent(msg)); else toast('Jadwal dibuat.');
+        if (wl && (await askOk('Jadwal dibuat. Kirim konfirmasi ke pasien lewat WhatsApp?', { ok: 'Kirim WA', no: 'Nanti' }))) openWA(wl + '?text=' + encodeURIComponent(msg)); else toast('Jadwal dibuat.');
       } catch (er) { busy(me, false); showErr('baErr', er.message); }
     };
   }
   async function bookingReject(bk) {
-    var why = prompt('Alasan menolak (dikirim ke pasien, boleh dikosongkan):', 'Jadwal pada waktu tersebut sudah penuh');
+    var why = await askText('Alasan menolak (dikirim ke pasien, boleh dikosongkan):', 'Jadwal pada waktu tersebut sudah penuh', { ok: 'Tolak booking', danger: true });
     if (why === null) return;
     try {
       Object.assign(bk, await api('booking.update', { id: bk.id, status: 'ditolak', catatan: why })); renderBookingList(); updateBadge();
       var wl = waLink(bk.wa);
-      if (wl && confirm('Kirim pemberitahuan ke pasien lewat WhatsApp?')) openWA(wl + '?text=' + encodeURIComponent('Halo ' + bk.nama + ', mohon maaf booking Anda di ' + BRAND + ' untuk ' + fmtHari(bk.tanggal) + ' belum bisa kami terima' + (why ? ' (' + why + ')' : '') + '. Silakan balas pesan ini untuk memilih waktu lain. Terima kasih.'));
+      if (wl && (await askOk('Kirim pemberitahuan ke pasien lewat WhatsApp?', { ok: 'Kirim WA', no: 'Tidak' }))) openWA(wl + '?text=' + encodeURIComponent('Halo ' + bk.nama + ', mohon maaf booking Anda di ' + BRAND + ' untuk ' + fmtHari(bk.tanggal) + ' belum bisa kami terima' + (why ? ' (' + why + ')' : '') + '. Silakan balas pesan ini untuk memilih waktu lain. Terima kasih.'));
     } catch (e) { toast(e.message, true); }
   }
   function updateBadge() {
@@ -1680,6 +1680,25 @@
       }
     };
   }
+  /* ---- dialog konfirmasi di dalam aplikasi (pengganti confirm/prompt bawaan yang menampilkan alamat website) ---- */
+  function askBox(msg, o) {
+    o = o || {};
+    var hasIn = o.input !== undefined, danger = o.danger !== undefined ? o.danger : /^(Hapus|Batalkan|Ganti database)/.test(msg);
+    return new Promise(function (res) {
+      var d = document.createElement('div'); d.className = 'ask-wrap';
+      d.innerHTML = '<div class="ask" role="alertdialog" aria-modal="true"><p>' + esc(msg).replace(/\n/g, '<br>') + '</p>' + (hasIn ? '<textarea class="inp" rows="3">' + esc(o.input) + '</textarea>' : '') +
+        '<div class="ask-b"><button type="button" class="btn btn-gray" data-a="0">' + esc(o.no || 'Batal') + '</button><button type="button" class="btn ' + (danger ? 'btn-red' : 'btn-grad') + '" data-a="1">' + esc(o.ok || (danger && /^Hapus/.test(msg) ? 'Hapus' : 'Ya')) + '</button></div></div>';
+      document.body.appendChild(d);
+      var ta = d.querySelector('textarea'), done = function (ok) { d.remove(); document.removeEventListener('keydown', key, true); res(ok ? (hasIn ? ta.value : true) : (hasIn ? null : false)); };
+      var key = function (e) { if (e.key === 'Escape') { e.stopPropagation(); done(false); } else if (e.key === 'Enter' && !hasIn) { e.preventDefault(); done(true); } };
+      document.addEventListener('keydown', key, true);
+      d.addEventListener('click', function (e) { var b = e.target.closest('[data-a]'); if (b) done(b.dataset.a === '1'); else if (e.target === d) done(false); });
+      setTimeout(function () { (ta || d.querySelector('[data-a="1"]')).focus(); }, 30);
+    });
+  }
+  function askOk(msg, o) { return askBox(msg, o); }
+  function askText(msg, def, o) { return askBox(msg, Object.assign({ input: def || '', danger: false }, o || {})); }
+
   /* ---- kabar ke Pusat SimVisit milik penjual (hanya status pemasangan, tanpa data pasien) ---- */
   var VERSI = '1.0';
   function fnv(t) { var h = 2166136261; for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h.toString(16) + (t.length * 7919 % 65536).toString(16); }
@@ -1714,9 +1733,9 @@
       catch (er) { busy(b, false); showErr('suErr', er.message); }
     };
   }
-  function changeDb() {
+  async function changeDb() {
     if (LOCK) return;
-    if (!confirm('Ganti database? Anda akan keluar dan perlu login lagi di database yang baru.')) return;
+    if (!await askOk('Ganti database? Anda akan keluar dan perlu login lagi di database yang baru.')) return;
     state.token = ''; state.user = null; store.del('smv_token'); store.del('smv_user'); store.del('smv_brand'); dropCache();
     closeModal(); closeMenu(); renderConnect();
   }
@@ -1789,7 +1808,7 @@
     $('#kadd').onclick = function () { kasusForm(); };
     var ks = $('#kseed');
     if (ks) ks.onclick = async function () {
-      if (!confirm('Isi pengertian medis, TCM, sindrom, titik, dan saran pada 65 kasus bawaan? Hanya kolom yang masih kosong yang diisi; data yang sudah Anda tulis tidak diubah.')) return;
+      if (!await askOk('Isi pengertian medis, TCM, sindrom, titik, dan saran pada 65 kasus bawaan? Hanya kolom yang masih kosong yang diisi; data yang sudah Anda tulis tidak diubah.')) return;
       busy(this, true, 'Mengisi…');
       try { var r = await api('kasus.seed', { items: KASUS_DATA }); state.kasus = null; await ensure('kasus', 'kasus.list'); renderKasus(); toast(r.diperbarui + ' kasus diisi.'); }
       catch (e) { toast(e.message, true); }
@@ -1823,7 +1842,7 @@
     $('#kE', w).onclick = function () { kasusForm(k); };
     var kd = $('#kD', w);
     if (kd) kd.onclick = async function () {
-      if (!confirm('Hapus kasus "' + k.nama + '"?')) return;
+      if (!await askOk('Hapus kasus "' + k.nama + '"?')) return;
       busy(this, true, '…');
       try { await api('kasus.delete', { id: k.id }); state.kasus = state.kasus.filter(function (x) { return x.id !== k.id; }); closeModal(); renderKasus(); toast('Kasus dihapus.'); } catch (e) { busy(this, false); toast(e.message, true); }
     };
@@ -2063,8 +2082,8 @@
       try { await fn(); invalidate(); closeModal(); toast(msg); if (state.page === 'layanan') pageLP(); } catch (e) { busy(btn, false); showErr('pdErr', e.message); }
     };
     var ub = $('#pkUseB', w); if (ub) ub.onclick = function () { run(this, function () { return api('paket.use', { paketId: p.id, rmdId: $('#pkUse', w).value }); }, 'Paket terpakai.'); };
-    w.querySelectorAll('[data-unuse]').forEach(function (b) { b.onclick = function () { if (confirm('Batalkan pemakaian ini? Kuota dikembalikan.')) run(this, function () { return api('paket.unuse', { id: b.dataset.unuse }); }, 'Pemakaian dibatalkan.'); }; });
-    var pd = $('#pkDel', w); if (pd) pd.onclick = function () { if (confirm('Hapus paket ini? Data tetap tersimpan di Google Sheet.')) run(this, function () { return api('paket.delete', { id: p.id }); }, 'Paket dihapus.'); };
+    w.querySelectorAll('[data-unuse]').forEach(function (b) { b.onclick = function () { var me = this; askOk('Batalkan pemakaian ini? Kuota dikembalikan.', { ok: 'Batalkan pemakaian', no: 'Tidak', danger: true }).then(function (ok) { if (ok) run(me, function () { return api('paket.unuse', { id: b.dataset.unuse }); }, 'Pemakaian dibatalkan.'); }); }; });
+    var pd = $('#pkDel', w); if (pd) pd.onclick = function () { var me = this; askOk('Hapus paket ini? Data tetap tersimpan di Google Sheet.').then(function (ok) { if (ok) run(me, function () { return api('paket.delete', { id: p.id }); }, 'Paket dihapus.'); }); };
   }
 
   /* ---------- PEMBAYARAN ---------- */
@@ -2304,7 +2323,7 @@
       var a = e.target.closest('[data-a]'); if (!a) return;
       var x = state.exp.filter(function (r) { return r.id === a.closest('.lrow').dataset.id; })[0]; if (!x) return;
       if (a.dataset.a === 'edit') expForm(x);
-      else if (confirm('Hapus pengeluaran "' + x.ket + '"?')) api('exp.delete', { id: x.id }).then(function () { state.exp = state.exp.filter(function (r) { return r.id !== x.id; }); renderExp(); toast('Pengeluaran dihapus.'); }).catch(function (er) { toast(er.message, true); });
+      else askOk('Hapus pengeluaran "' + x.ket + '"?').then(function (ok) { if (ok) api('exp.delete', { id: x.id }).then(function () { state.exp = state.exp.filter(function (r) { return r.id !== x.id; }); renderExp(); toast('Pengeluaran dihapus.'); }).catch(function (er) { toast(er.message, true); }); });
     });
   }
   function expForm(x) {
